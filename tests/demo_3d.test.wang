@@ -1,0 +1,133 @@
+// Demo3D acceptance tests. Small scale by design (interpreter speed).
+// Run from repo root:
+//   wang test tests\demo_3d.test.wang -j 1
+//   wang test tests\demo_3d.test.wang -j 1 --native
+
+import "../src/demo3d.wang" as demo;
+import "../src/frame.wang" as frame;
+import "../src/shot_check.wang" as shot_check;
+
+@version("1")
+
+fn tiny_render(st: demo.State, stats: frame.Stats) -> frame.Image {
+    let img = frame.image_new(24, 18);
+    demo.render(img, st, stats);
+    return img;
+}
+
+@test("step(state, dt) is deterministic for identical input streams")
+fn step_is_deterministic() {
+    var a = demo.initial_state();
+    var b = demo.initial_state();
+    let inp = demo.input(1.0, 0.25, 0.4, false);
+    var i: int64 = 0;
+    while i < 20 {
+        a = demo.step(a, inp, 1.0 / 60.0);
+        b = demo.step(b, inp, 1.0 / 60.0);
+        i += 1;
+    }
+    assert_eq(a.t, b.t);
+    assert_eq(a.yaw, b.yaw);
+    assert_eq(a.cam_yaw, b.cam_yaw);
+    assert_eq(a.px, b.px);
+    assert_eq(a.py, b.py);
+    assert_eq(a.pz, b.pz);
+    assert_eq(a.score, b.score);
+    let t = a.t;
+    let px = a.px;
+    let yaw = a.yaw;
+    io.println("step_deterministic t={t} px={px} yaw={yaw}");
+}
+
+@test("action near target collects it exactly once and increments score")
+fn pickup_scores_once() {
+    let s0 = demo.initial_state();
+    let s1 = demo.drive(s0, 24, demo.input(1.0, 0.0, 0.0, false), 1.0 / 60.0);
+    let s2 = demo.step(s1, demo.input(0.0, 0.0, 0.0, true), 1.0 / 60.0);
+    assert_eq(s2.score, 1);
+    assert_eq(s2.targets.get(0 as int32).taken, true);
+    assert_eq(s2.targets.get(1 as int32).taken, false);
+    assert(s2.flash > 0.0);
+    let s3 = demo.step(s2, demo.input(0.0, 0.0, 0.0, true), 1.0 / 60.0);
+    assert_eq(s3.score, 1);
+}
+
+@test("software render is non-black and frame_hash is stable across two runs")
+fn render_hash_stable() {
+    let st = demo.initial_state();
+    let sa = frame.stats_new();
+    let a = tiny_render(st, sa);
+    let sb = frame.stats_new();
+    let b = tiny_render(st, sb);
+    let ha = frame.frame_hash(a);
+    let hb = frame.frame_hash(b);
+    assert_eq(ha, hb);
+    assert(ha != 0);
+    assert(frame.nonblack(a) > 0);
+    assert(sa.triangles > 0);
+    assert(sa.pixels > 0);
+    let nb = frame.nonblack(a);
+    let tri = sa.triangles;
+    let px = sa.pixels;
+    io.println("render_hash h={ha} nonblack={nb} triangles={tri} pixels={px}");
+}
+
+@test("rotated / moved frame differs from the start frame")
+fn frames_visually_differ() {
+    let s0 = demo.initial_state();
+    let s1 = demo.drive(s0, 24, demo.input(1.0, 0.0, 0.5, false), 1.0 / 60.0);
+    let sa = frame.stats_new();
+    let sb = frame.stats_new();
+    let h0 = frame.frame_hash(tiny_render(s0, sa));
+    let h1 = frame.frame_hash(tiny_render(s1, sb));
+    assert(h0 != h1);
+    io.println("frame_diff start={h0} mid={h1}");
+}
+
+@test("three PNG shots are valid non-black files; hashes stable and distinct")
+fn shots_valid() {
+    let states = demo.scenario_states();
+    assert_eq(states.len(), 3);
+    var names: List<string> = list.new();
+    names.push("start");
+    names.push("mid");
+    names.push("end");
+
+    var i: int64 = 0;
+    var prev: int64 = -1;
+    while i < 3 {
+        let path = "build/shots/demo3d-" + names.get(i as int32) + ".png";
+        let hd = shot_check.inspect_header(path);
+        assert_eq(hd.ok, true);
+        assert_eq(hd.w, 96);
+        assert_eq(hd.h, 72);
+        assert(hd.bytes > 57);
+        assert_eq(hd.error, "");
+        let name = path;
+        let bytes = hd.bytes;
+        let w = hd.w;
+        let h = hd.h;
+        io.println("shot {name} bytes={bytes} w={w} h={h}");
+
+        // Full IDAT decode is expensive in the interpreter; prove it on one
+        // shot and prove non-black framebuffer pixels on all three states.
+        if i == 0 {
+            let info = shot_check.inspect(path);
+            assert_eq(info.ok, true);
+            assert(info.nonblack > 0);
+            assert(info.nonblack <= info.w * info.h);
+            let nb = info.nonblack;
+            io.println("shot_start decoded nonblack={nb}");
+        }
+        let stt = frame.stats_new();
+        let img = tiny_render(states.get(i as int32), stt);
+        assert(frame.nonblack(img) > 0);
+        let hh = frame.frame_hash(img);
+        assert(hh != prev);
+        prev = hh;
+        i += 1;
+    }
+    let end_score = states.get(2 as int32).score;
+    assert_eq(end_score, 1);
+    io.println("shots_ok count=3 score={end_score} last_hash={prev}");
+}

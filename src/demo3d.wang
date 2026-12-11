@@ -1,0 +1,421 @@
+// Demo3D — a tiny deterministic 3D collection game, software raster only.
+//
+// Gameplay: drive a spinning cube on a ground grid with explicit Input
+// (no real keyboard reads), orbit the camera, press action near a floating
+// target to collect it. step(state, input, dt) is a pure (state, dt) function:
+// no wall clock, no randomness, no mutable module globals.
+//
+// GPU path is deliberately absent: this demo must run in an APK / no-GPU
+// environment. See docs/demo-3d.md and README.md for the dependency boundary.
+
+import "wmath.wang" as wm;
+import "frame.wang" as frame;
+import "image_io.wang" as image_io;
+
+@version("1")
+
+let SHOT_W: int64 = 96;
+let SHOT_H: int64 = 72;
+let DT: float64 = 0.016666666666666666;
+
+pub class Input { dx: float64; dz: float64; orbit: float64; action: bool; }
+pub class Target { x: float64; y: float64; z: float64; taken: bool; }
+pub class State {
+    t: float64;
+    yaw: float64;
+    cam_yaw: float64;
+    px: float64;
+    py: float64;
+    pz: float64;
+    score: int64;
+    flash: float64;
+    targets: List<Target>;
+}
+pub class Demo3DReport {
+    frames: int64;
+    score: int64;
+    triangles: int64;
+    hash_stable: bool;
+    hashes: List<int64>;
+    paths: List<string>;
+}
+
+class Proj { ok: bool; x: float64; y: float64; z: float64; }
+class Tri {
+    x0: float64; y0: float64; z0: float64;
+    x1: float64; y1: float64; z1: float64;
+    x2: float64; y2: float64; z2: float64;
+    depth: float64;
+    r: int64; g: int64; b: int64;
+}
+
+pub fn input(dx: float64, dz: float64, orbit: float64, action: bool) -> Input {
+    return new Input { dx: dx, dz: dz, orbit: orbit, action: action };
+}
+pub fn neutral_input() -> Input { return input(0.0, 0.0, 0.0, false); }
+
+pub fn initial_state() -> State {
+    var ts: List<Target> = list.new();
+    ts.push(new Target { x: 2.2, y: 0.55, z: 0.0, taken: false });
+    ts.push(new Target { x: -2.2, y: 0.55, z: 0.8, taken: false });
+    ts.push(new Target { x: 0.0, y: 0.55, z: -2.4, taken: false });
+    return new State {
+        t: 0.0, yaw: 0.0, cam_yaw: 0.0,
+        px: 0.0, py: 0.55, pz: 0.0,
+        score: 0, flash: 0.0, targets: ts
+    };
+}
+
+fn clone_state(s: State) -> State {
+    var ts: List<Target> = list.new();
+    var i: int64 = 0;
+    while i < s.targets.len() {
+        let old = s.targets.get(i as int32);
+        ts.push(new Target { x: old.x, y: old.y, z: old.z, taken: old.taken });
+        i += 1;
+    }
+    return new State {
+        t: s.t, yaw: s.yaw, cam_yaw: s.cam_yaw,
+        px: s.px, py: s.py, pz: s.pz,
+        score: s.score, flash: s.flash, targets: ts
+    };
+}
+
+// Pure state transition. dx/dz are world-X / world-Z drive (map keys in the
+// README); orbit turns the camera; action attempts a pickup within 0.95 units.
+pub fn step(s: State, inp: Input, dt: float64) -> State {
+    let n = clone_state(s);
+    n.t = s.t + dt;
+    n.yaw = s.yaw + dt * 1.1;
+    n.cam_yaw = s.cam_yaw + inp.orbit * dt * 1.6;
+    n.px = wm.clampf(s.px + inp.dx * 4.8 * dt, -3.1, 3.1);
+    n.pz = wm.clampf(s.pz + inp.dz * 4.8 * dt, -3.1, 3.1);
+    n.py = 0.55 + 0.07 * math.sin(n.t * 3.0);
+    if s.flash > 0.0 {
+        n.flash = s.flash - dt;
+        if n.flash < 0.0 { n.flash = 0.0; }
+    }
+    if inp.action {
+        var i: int64 = 0;
+        while i < n.targets.len() {
+            let tg = n.targets.get(i as int32);
+            if tg.taken == false {
+                let ddx = n.px - tg.x;
+                let ddz = n.pz - tg.z;
+                let dist = math.sqrt(ddx * ddx + ddz * ddz);
+                if dist < 0.95 {
+                    tg.taken = true;
+                    n.score += 1;
+                    n.flash = 0.5;
+                }
+            }
+            i += 1;
+        }
+    }
+    return n;
+}
+
+pub fn drive(s: State, count: int64, inp: Input, dt: float64) -> State {
+    var cur = s;
+    var i: int64 = 0;
+    while i < count {
+        cur = step(cur, inp, dt);
+        i += 1;
+    }
+    return cur;
+}
+
+fn project(vp: wm.Mat4, w: int64, h: int64, p: wm.Vec3) -> Proj {
+    let c = wm.mat4_point(vp, p);
+    if c.w <= 0.001 {
+        return new Proj { ok: false, x: 0.0, y: 0.0, z: 1.0 };
+    }
+    let nx = c.x / c.w;
+    let ny = c.y / c.w;
+    let nz = c.z / c.w;
+    let sx = (nx * 0.5 + 0.5) * (w as float64);
+    let sy = (1.0 - (ny * 0.5 + 0.5)) * (h as float64);
+    return new Proj { ok: true, x: sx, y: sy, z: 0.5 + nz * 0.5 };
+}
+
+fn add_tri(
+    tris: List<Tri>, vp: wm.Mat4, w: int64, h: int64,
+    p0: wm.Vec3, p1: wm.Vec3, p2: wm.Vec3,
+    cr: int64, cg: int64, cb: int64, center: wm.Vec3,
+    stats: frame.Stats
+) {
+    let q0 = project(vp, w, h, p0);
+    let q1 = project(vp, w, h, p1);
+    let q2 = project(vp, w, h, p2);
+    if q0.ok == false || q1.ok == false || q2.ok == false {
+        stats.culled += 1;
+        return;
+    }
+    var n = wm.v3_cross(wm.v3_sub(p1, p0), wm.v3_sub(p2, p0));
+    let centroid = wm.v3_scale(wm.v3_add(wm.v3_add(p0, p1), p2), 1.0 / 3.0);
+    let outward = wm.v3_sub(centroid, center);
+    if wm.v3_dot(n, outward) < 0.0 { n = wm.v3_scale(n, -1.0); }
+    let light = wm.v3_norm(wm.v3(0.35, -1.0, -0.45));
+    var diff = wm.v3_dot(n, wm.v3_scale(light, -1.0));
+    if diff < 0.0 { diff = 0.0; }
+    let shade = 0.34 + 0.66 * diff;
+    let fr0 = cr as float64;
+    let fg0 = cg as float64;
+    let fb0 = cb as float64;
+    let vr = fr0 * shade;
+    let vg = fg0 * shade;
+    let vb = fb0 * shade;
+    let rr = vr as int64;
+    let gg = vg as int64;
+    let bb = vb as int64;
+    let dep = (q0.z + q1.z + q2.z) / 3.0;
+    tris.push(new Tri {
+        x0: q0.x, y0: q0.y, z0: q0.z,
+        x1: q1.x, y1: q1.y, z1: q1.z,
+        x2: q2.x, y2: q2.y, z2: q2.z,
+        depth: dep, r: rr, g: gg, b: bb
+    });
+}
+
+fn add_quad(
+    tris: List<Tri>, vp: wm.Mat4, w: int64, h: int64,
+    a: wm.Vec3, b: wm.Vec3, c: wm.Vec3, d: wm.Vec3,
+    cr: int64, cg: int64, cb: int64, center: wm.Vec3,
+    stats: frame.Stats
+) {
+    add_tri(tris, vp, w, h, a, b, c, cr, cg, cb, center, stats);
+    add_tri(tris, vp, w, h, a, c, d, cr, cg, cb, center, stats);
+}
+
+fn add_cube(
+    tris: List<Tri>, vp: wm.Mat4, w: int64, h: int64,
+    center: wm.Vec3, yaw: float64, half: float64,
+    stats: frame.Stats
+) {
+    let m = wm.mat4_mul(wm.mat4_translate(center), wm.mat4_rotate_y(yaw));
+    var local: List<wm.Vec3> = list.new();
+    local.push(wm.v3(-half, -half, -half));
+    local.push(wm.v3(half, -half, -half));
+    local.push(wm.v3(half, half, -half));
+    local.push(wm.v3(-half, half, -half));
+    local.push(wm.v3(-half, -half, half));
+    local.push(wm.v3(half, -half, half));
+    local.push(wm.v3(half, half, half));
+    local.push(wm.v3(-half, half, half));
+    var v: List<wm.Vec3> = list.new();
+    var i: int64 = 0;
+    while i < 8 {
+        let q = wm.mat4_point(m, local.get(i as int32));
+        v.push(wm.v3(q.x, q.y, q.z));
+        i += 1;
+    }
+    add_tri(tris, vp, w, h, v.get(0), v.get(1), v.get(2), 214, 84, 72, center, stats);
+    add_tri(tris, vp, w, h, v.get(0), v.get(2), v.get(3), 214, 84, 72, center, stats);
+    add_tri(tris, vp, w, h, v.get(5), v.get(4), v.get(7), 74, 124, 196, center, stats);
+    add_tri(tris, vp, w, h, v.get(5), v.get(7), v.get(6), 74, 124, 196, center, stats);
+    add_tri(tris, vp, w, h, v.get(4), v.get(0), v.get(3), 96, 180, 128, center, stats);
+    add_tri(tris, vp, w, h, v.get(4), v.get(3), v.get(7), 96, 180, 128, center, stats);
+    add_tri(tris, vp, w, h, v.get(1), v.get(5), v.get(6), 206, 168, 72, center, stats);
+    add_tri(tris, vp, w, h, v.get(1), v.get(6), v.get(2), 206, 168, 72, center, stats);
+    add_tri(tris, vp, w, h, v.get(3), v.get(2), v.get(6), 232, 206, 132, center, stats);
+    add_tri(tris, vp, w, h, v.get(3), v.get(6), v.get(7), 232, 206, 132, center, stats);
+    add_tri(tris, vp, w, h, v.get(4), v.get(5), v.get(1), 110, 110, 126, center, stats);
+    add_tri(tris, vp, w, h, v.get(4), v.get(1), v.get(0), 110, 110, 126, center, stats);
+}
+
+fn add_pyramid(
+    tris: List<Tri>, vp: wm.Mat4, w: int64, h: int64,
+    cx: float64, cy: float64, cz: float64, scale: float64,
+    cr: int64, cg: int64, cb: int64, stats: frame.Stats
+) {
+    let apex = wm.v3(cx, cy + 0.62 * scale, cz);
+    let b0 = wm.v3(cx - 0.3 * scale, cy, cz - 0.3 * scale);
+    let b1 = wm.v3(cx + 0.3 * scale, cy, cz - 0.3 * scale);
+    let b2 = wm.v3(cx + 0.3 * scale, cy, cz + 0.3 * scale);
+    let b3 = wm.v3(cx - 0.3 * scale, cy, cz + 0.3 * scale);
+    let mid = wm.v3(cx, cy + 0.2 * scale, cz);
+    add_tri(tris, vp, w, h, apex, b0, b1, cr, cg, cb, mid, stats);
+    add_tri(tris, vp, w, h, apex, b1, b2, cr, cg, cb, mid, stats);
+    add_tri(tris, vp, w, h, apex, b2, b3, cr, cg, cb, mid, stats);
+    add_tri(tris, vp, w, h, apex, b3, b0, cr, cg, cb, mid, stats);
+    let dr = cr / 2;
+    let dg = cg / 2;
+    let db = cb / 2;
+    add_tri(tris, vp, w, h, b0, b2, b1, dr, dg, db, mid, stats);
+    add_tri(tris, vp, w, h, b0, b3, b2, dr, dg, db, mid, stats);
+}
+
+fn sort_tris(tris: List<Tri>) {
+    var i: int64 = 1;
+    while i < tris.len() {
+        let key = tris.get(i as int32);
+        var j = i - 1;
+        while j >= 0 && tris.get(j as int32).depth < key.depth {
+            tris.set((j + 1) as int32, tris.get(j as int32));
+            j -= 1;
+        }
+        tris.set((j + 1) as int32, key);
+        i += 1;
+    }
+}
+
+fn draw_hud(img: frame.Image, st: State) {
+    frame.fill_rect(img, 6, 6, 12 + st.score * 10, 13, 10, 14, 24);
+    var i: int64 = 0;
+    while i < st.score {
+        frame.fill_rect(img, 10 + i * 10, 9, 6, 6, 250, 206, 74);
+        i += 1;
+    }
+    if st.flash > 0.0 {
+        frame.fill_rect(img, 0, 0, img.w, 2, 250, 206, 74);
+        frame.fill_rect(img, 0, img.h - 2, img.w, 2, 250, 206, 74);
+    }
+}
+
+// Software raster pass: perspective projection -> depth sort -> triangle fill.
+// Reuses the caller's image and Stats; allocates no per-frame global state.
+pub fn render(img: frame.Image, st: State, stats: frame.Stats) {
+    frame.clear(img, 18, 24, 38);
+    let pitch = 0.46;
+    let radius = 7.2;
+    let cp = math.cos(st.cam_yaw) * math.cos(pitch);
+    let sp = math.sin(st.cam_yaw) * math.cos(pitch);
+    let eye = wm.v3(radius * cp, 0.6 + radius * math.sin(pitch), radius * sp);
+    let look = wm.v3(0.0, 0.55, 0.0);
+    let aspect = (img.w as float64) / (img.h as float64);
+    let vp = wm.mat4_mul(
+        wm.mat4_perspective(wm.rad(58.0), aspect, 0.1, 100.0),
+        wm.mat4_look_at(eye, look, wm.v3(0.0, 1.0, 0.0))
+    );
+    var tris: List<Tri> = list.new();
+
+    // 6x6 checkerboard ground; center below the plane forces upward normals.
+    let half = 3.6;
+    let step = 1.2;
+    var gx: int64 = 0;
+    while gx < 6 {
+        var gz: int64 = 0;
+        while gz < 6 {
+            var cr: int64 = 62;
+            var cg: int64 = 70;
+            var cb: int64 = 66;
+            if (gx + gz) % 2 == 0 {
+                cr = 78; cg = 86; cb = 80;
+            }
+            let x0 = -half + (gx as float64) * step;
+            let z0 = -half + (gz as float64) * step;
+            let x1 = x0 + step;
+            let z1 = z0 + step;
+            add_quad(tris, vp, img.w, img.h,
+                wm.v3(x0, 0.0, z0), wm.v3(x1, 0.0, z0),
+                wm.v3(x1, 0.0, z1), wm.v3(x0, 0.0, z1),
+                cr, cg, cb, wm.v3(0.0, -2.0, 0.0), stats);
+            gz += 1;
+        }
+        gx += 1;
+    }
+
+    var ti: int64 = 0;
+    while ti < st.targets.len() {
+        let tg = st.targets.get(ti as int32);
+        if tg.taken == false {
+            add_pyramid(tris, vp, img.w, img.h, tg.x, 0.22, tg.z, 1.0, 244, 196, 72, stats);
+        } else {
+            add_quad(tris, vp, img.w, img.h,
+                wm.v3(tg.x - 0.26, 0.02, tg.z - 0.26), wm.v3(tg.x + 0.26, 0.02, tg.z - 0.26),
+                wm.v3(tg.x + 0.26, 0.02, tg.z + 0.26), wm.v3(tg.x - 0.26, 0.02, tg.z + 0.26),
+                120, 104, 52, wm.v3(tg.x, -2.0, tg.z), stats);
+        }
+        ti += 1;
+    }
+
+    add_cube(tris, vp, img.w, img.h, wm.v3(st.px, st.py, st.pz), st.yaw, 0.42, stats);
+
+    sort_tris(tris);
+    var i: int64 = 0;
+    while i < tris.len() {
+        let t = tris.get(i as int32);
+        frame.draw_triangle(img,
+            t.x0, t.y0, t.z0, t.x1, t.y1, t.z1, t.x2, t.y2, t.z2,
+            frame.clamp_byte(t.r), frame.clamp_byte(t.g), frame.clamp_byte(t.b), stats);
+        i += 1;
+    }
+    draw_hud(img, st);
+}
+
+// The three evidence states: start, rotated/moved, target collected.
+pub fn scenario_states() -> List<State> {
+    let s0 = initial_state();
+    let s1 = drive(s0, 24, input(1.0, 0.0, 0.5, false), DT);
+    let s2pre = drive(s1, 4, input(0.0, 0.0, 0.3, false), DT);
+    let s2 = step(s2pre, input(0.0, 0.0, 0.0, true), DT);
+    var states: List<State> = list.new();
+    states.push(s0); states.push(s1); states.push(s2);
+    return states;
+}
+
+// Renders three deterministic states twice, dumps three PNGs, and reports.
+pub fn run_demo(verbose: bool) -> Demo3DReport {
+    let states = scenario_states();
+    let s2 = states.get(2 as int32);
+    var names: List<string> = list.new();
+    names.push("start"); names.push("mid"); names.push("end");
+
+    var hashes: List<int64> = list.new();
+    var hashes2: List<int64> = list.new();
+    var paths: List<string> = list.new();
+    var total_triangles: int64 = 0;
+    var pass: int64 = 0;
+    while pass < 2 {
+        var k: int64 = 0;
+        while k < states.len() {
+            let img = frame.image_new(SHOT_W, SHOT_H);
+            let stt = frame.stats_new();
+            render(img, states.get(k as int32), stt);
+            let h = frame.frame_hash(img);
+            if pass == 0 {
+                total_triangles += stt.triangles;
+                hashes.push(h);
+                let path = "build/shots/demo3d-" + names.get(k as int32) + ".png";
+                paths.push(path);
+                image_io.save_png(img, path);
+            } else {
+                hashes2.push(h);
+            }
+            k += 1;
+        }
+        pass += 1;
+    }
+
+    var stable = true;
+    var j: int64 = 0;
+    while j < hashes.len() {
+        if hashes.get(j as int32) != hashes2.get(j as int32) { stable = false; }
+        j += 1;
+    }
+
+    let report = new Demo3DReport {
+        frames: states.len(),
+        score: s2.score,
+        triangles: total_triangles,
+        hash_stable: stable,
+        hashes: hashes,
+        paths: paths
+    };
+    if verbose {
+        var hs = "false";
+        if stable { hs = "true"; }
+        io.println("demo3d frames={report.frames} score={report.score} triangles={report.triangles} hash_stable={hs}");
+        let h0 = hashes.get(0 as int32);
+        let h1 = hashes.get(1 as int32);
+        let h2 = hashes.get(2 as int32);
+        let p0 = paths.get(0 as int32);
+        let p1 = paths.get(1 as int32);
+        let p2 = paths.get(2 as int32);
+        io.println("demo3d hash_start={h0} hash_mid={h1} hash_end={h2}");
+        io.println("demo3d png_start={p0}");
+        io.println("demo3d png_mid={p1}");
+        io.println("demo3d png_end={p2}");
+    }
+    return report;
+}

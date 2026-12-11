@@ -1,0 +1,18 @@
+// Demo3D entry point. Runs the deterministic demo, writes three PNG shots,
+// prints numeric evidence. No GPU / FFI dependency; safe for APK / headless.
+
+import "demo3d.wang" as demo3d;
+
+@version("1")
+
+fn main() {
+    let r = demo3d.run_demo(true);
+    let s = r.score;
+    let ok = if_stable(r.hash_stable);
+    io.println("demo3d done score={s} stable={ok}");
+}
+
+fn if_stable(v: bool) -> string {
+    if v { return "true"; }
+    return "false";
+}

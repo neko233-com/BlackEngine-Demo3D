@@ -1,5 +1,5 @@
-// Demo3D entry point. Runs the deterministic demo, writes three PNG shots,
-// prints numeric evidence. No GPU / FFI dependency; safe for APK / headless.
+// Demo3D anime entry point. Runs the deterministic demo, writes three PNG
+// shots, prints gameplay + anime render evidence. No GPU / FFI dependency.
 
 import "demo3d.wang" as demo3d;
 
@@ -8,11 +8,11 @@ import "demo3d.wang" as demo3d;
 fn main() {
     let r = demo3d.run_demo(true);
     let s = r.score;
-    let ok = if_stable(r.hash_stable);
+    let ok = flag(r.hash_stable);
     Io.Println("demo3d done score={s} stable={ok}");
 }
 
-fn if_stable(v: bool) -> string {
+fn flag(v: bool) -> string {
     if v { return "true"; }
     return "false";
 }

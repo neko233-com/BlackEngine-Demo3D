@@ -209,3 +209,57 @@ pub fn nonblack(img: Image) -> int64 {
     }
     return n;
 }
+
+// ---- Anime3D helpers: pure colour utilities, no fs / no globals ----
+
+pub fn red(p: int64) -> int64 { return p / 65536 % 256; }
+pub fn green(p: int64) -> int64 { return p / 256 % 256; }
+pub fn blue(p: int64) -> int64 { return p % 256; }
+
+// Linear RGB blend with t clamped to [0,1]; used by sky gradient and rim/spec.
+pub fn lerp_rgb(a: int64, b: int64, t: float64) -> int64 {
+    var u = t;
+    if u < 0.0 { u = 0.0; }
+    if u > 1.0 { u = 1.0; }
+    let ar = red(a);
+    let ag = green(a);
+    let ab = blue(a);
+    let br = red(b);
+    let bg = green(b);
+    let bb = blue(b);
+    return pack_rgb(
+        ((ar as float64) + ((br - ar) as float64) * u) as int64,
+        ((ag as float64) + ((bg - ag) as float64) * u) as int64,
+        ((ab as float64) + ((bb - ab) as float64) * u) as int64
+    );
+}
+
+// Manhattan distance in RGB; cheap screen-space edge metric.
+pub fn rgb_dist(a: int64, b: int64) -> int64 {
+    var d = red(a) - red(b);
+    if d < 0 { d = -d; }
+    var e = green(a) - green(b);
+    if e < 0 { e = -e; }
+    var f = blue(a) - blue(b);
+    if f < 0 { f = -f; }
+    return d + e + f;
+}
+
+pub fn clear_depth(img: Image) {
+    var i: int64 = 0;
+    while i < img.depth.Len() {
+        img.depth.Set(i as int32, 1.0);
+        i += 1;
+    }
+}
+
+// Snapshot for order-independent post-process passes (outline edge detect).
+pub fn copy_rgb(img: Image) -> List<int64> {
+    var out: List<int64> = List.New();
+    var i: int64 = 0;
+    while i < img.rgb.Len() {
+        out.Push(img.rgb.Get(i as int32));
+        i += 1;
+    }
+    return out;
+}

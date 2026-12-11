@@ -55,10 +55,10 @@ pub fn input(dx: float64, dz: float64, orbit: float64, action: bool) -> Input {
 pub fn neutral_input() -> Input { return input(0.0, 0.0, 0.0, false); }
 
 pub fn initial_state() -> State {
-    var ts: List<Target> = list.new();
-    ts.push(new Target { x: 2.2, y: 0.55, z: 0.0, taken: false });
-    ts.push(new Target { x: -2.2, y: 0.55, z: 0.8, taken: false });
-    ts.push(new Target { x: 0.0, y: 0.55, z: -2.4, taken: false });
+    var ts: List<Target> = List.New();
+    ts.Push(new Target { x: 2.2, y: 0.55, z: 0.0, taken: false });
+    ts.Push(new Target { x: -2.2, y: 0.55, z: 0.8, taken: false });
+    ts.Push(new Target { x: 0.0, y: 0.55, z: -2.4, taken: false });
     return new State {
         t: 0.0, yaw: 0.0, cam_yaw: 0.0,
         px: 0.0, py: 0.55, pz: 0.0,
@@ -67,11 +67,11 @@ pub fn initial_state() -> State {
 }
 
 fn clone_state(s: State) -> State {
-    var ts: List<Target> = list.new();
+    var ts: List<Target> = List.New();
     var i: int64 = 0;
-    while i < s.targets.len() {
-        let old = s.targets.get(i as int32);
-        ts.push(new Target { x: old.x, y: old.y, z: old.z, taken: old.taken });
+    while i < s.targets.Len() {
+        let old = s.targets.Get(i as int32);
+        ts.Push(new Target { x: old.x, y: old.y, z: old.z, taken: old.taken });
         i += 1;
     }
     return new State {
@@ -90,19 +90,19 @@ pub fn step(s: State, inp: Input, dt: float64) -> State {
     n.cam_yaw = s.cam_yaw + inp.orbit * dt * 1.6;
     n.px = wm.clampf(s.px + inp.dx * 4.8 * dt, -3.1, 3.1);
     n.pz = wm.clampf(s.pz + inp.dz * 4.8 * dt, -3.1, 3.1);
-    n.py = 0.55 + 0.07 * math.sin(n.t * 3.0);
+    n.py = 0.55 + 0.07 * Math.Sin(n.t * 3.0);
     if s.flash > 0.0 {
         n.flash = s.flash - dt;
         if n.flash < 0.0 { n.flash = 0.0; }
     }
     if inp.action {
         var i: int64 = 0;
-        while i < n.targets.len() {
-            let tg = n.targets.get(i as int32);
+        while i < n.targets.Len() {
+            let tg = n.targets.Get(i as int32);
             if tg.taken == false {
                 let ddx = n.px - tg.x;
                 let ddz = n.pz - tg.z;
-                let dist = math.sqrt(ddx * ddx + ddz * ddz);
+                let dist = Math.Sqrt(ddx * ddx + ddz * ddz);
                 if dist < 0.95 {
                     tg.taken = true;
                     n.score += 1;
@@ -169,7 +169,7 @@ fn add_tri(
     let gg = vg as int64;
     let bb = vb as int64;
     let dep = (q0.z + q1.z + q2.z) / 3.0;
-    tris.push(new Tri {
+    tris.Push(new Tri {
         x0: q0.x, y0: q0.y, z0: q0.z,
         x1: q1.x, y1: q1.y, z1: q1.z,
         x2: q2.x, y2: q2.y, z2: q2.z,
@@ -193,34 +193,34 @@ fn add_cube(
     stats: frame.Stats
 ) {
     let m = wm.mat4_mul(wm.mat4_translate(center), wm.mat4_rotate_y(yaw));
-    var local: List<wm.Vec3> = list.new();
-    local.push(wm.v3(-half, -half, -half));
-    local.push(wm.v3(half, -half, -half));
-    local.push(wm.v3(half, half, -half));
-    local.push(wm.v3(-half, half, -half));
-    local.push(wm.v3(-half, -half, half));
-    local.push(wm.v3(half, -half, half));
-    local.push(wm.v3(half, half, half));
-    local.push(wm.v3(-half, half, half));
-    var v: List<wm.Vec3> = list.new();
+    var local: List<wm.Vec3> = List.New();
+    local.Push(wm.v3(-half, -half, -half));
+    local.Push(wm.v3(half, -half, -half));
+    local.Push(wm.v3(half, half, -half));
+    local.Push(wm.v3(-half, half, -half));
+    local.Push(wm.v3(-half, -half, half));
+    local.Push(wm.v3(half, -half, half));
+    local.Push(wm.v3(half, half, half));
+    local.Push(wm.v3(-half, half, half));
+    var v: List<wm.Vec3> = List.New();
     var i: int64 = 0;
     while i < 8 {
-        let q = wm.mat4_point(m, local.get(i as int32));
-        v.push(wm.v3(q.x, q.y, q.z));
+        let q = wm.mat4_point(m, local.Get(i as int32));
+        v.Push(wm.v3(q.x, q.y, q.z));
         i += 1;
     }
-    add_tri(tris, vp, w, h, v.get(0), v.get(1), v.get(2), 214, 84, 72, center, stats);
-    add_tri(tris, vp, w, h, v.get(0), v.get(2), v.get(3), 214, 84, 72, center, stats);
-    add_tri(tris, vp, w, h, v.get(5), v.get(4), v.get(7), 74, 124, 196, center, stats);
-    add_tri(tris, vp, w, h, v.get(5), v.get(7), v.get(6), 74, 124, 196, center, stats);
-    add_tri(tris, vp, w, h, v.get(4), v.get(0), v.get(3), 96, 180, 128, center, stats);
-    add_tri(tris, vp, w, h, v.get(4), v.get(3), v.get(7), 96, 180, 128, center, stats);
-    add_tri(tris, vp, w, h, v.get(1), v.get(5), v.get(6), 206, 168, 72, center, stats);
-    add_tri(tris, vp, w, h, v.get(1), v.get(6), v.get(2), 206, 168, 72, center, stats);
-    add_tri(tris, vp, w, h, v.get(3), v.get(2), v.get(6), 232, 206, 132, center, stats);
-    add_tri(tris, vp, w, h, v.get(3), v.get(6), v.get(7), 232, 206, 132, center, stats);
-    add_tri(tris, vp, w, h, v.get(4), v.get(5), v.get(1), 110, 110, 126, center, stats);
-    add_tri(tris, vp, w, h, v.get(4), v.get(1), v.get(0), 110, 110, 126, center, stats);
+    add_tri(tris, vp, w, h, v.Get(0), v.Get(1), v.Get(2), 214, 84, 72, center, stats);
+    add_tri(tris, vp, w, h, v.Get(0), v.Get(2), v.Get(3), 214, 84, 72, center, stats);
+    add_tri(tris, vp, w, h, v.Get(5), v.Get(4), v.Get(7), 74, 124, 196, center, stats);
+    add_tri(tris, vp, w, h, v.Get(5), v.Get(7), v.Get(6), 74, 124, 196, center, stats);
+    add_tri(tris, vp, w, h, v.Get(4), v.Get(0), v.Get(3), 96, 180, 128, center, stats);
+    add_tri(tris, vp, w, h, v.Get(4), v.Get(3), v.Get(7), 96, 180, 128, center, stats);
+    add_tri(tris, vp, w, h, v.Get(1), v.Get(5), v.Get(6), 206, 168, 72, center, stats);
+    add_tri(tris, vp, w, h, v.Get(1), v.Get(6), v.Get(2), 206, 168, 72, center, stats);
+    add_tri(tris, vp, w, h, v.Get(3), v.Get(2), v.Get(6), 232, 206, 132, center, stats);
+    add_tri(tris, vp, w, h, v.Get(3), v.Get(6), v.Get(7), 232, 206, 132, center, stats);
+    add_tri(tris, vp, w, h, v.Get(4), v.Get(5), v.Get(1), 110, 110, 126, center, stats);
+    add_tri(tris, vp, w, h, v.Get(4), v.Get(1), v.Get(0), 110, 110, 126, center, stats);
 }
 
 fn add_pyramid(
@@ -247,14 +247,14 @@ fn add_pyramid(
 
 fn sort_tris(tris: List<Tri>) {
     var i: int64 = 1;
-    while i < tris.len() {
-        let key = tris.get(i as int32);
+    while i < tris.Len() {
+        let key = tris.Get(i as int32);
         var j = i - 1;
-        while j >= 0 && tris.get(j as int32).depth < key.depth {
-            tris.set((j + 1) as int32, tris.get(j as int32));
+        while j >= 0 && tris.Get(j as int32).depth < key.depth {
+            tris.Set((j + 1) as int32, tris.Get(j as int32));
             j -= 1;
         }
-        tris.set((j + 1) as int32, key);
+        tris.Set((j + 1) as int32, key);
         i += 1;
     }
 }
@@ -278,16 +278,16 @@ pub fn render(img: frame.Image, st: State, stats: frame.Stats) {
     frame.clear(img, 18, 24, 38);
     let pitch = 0.46;
     let radius = 7.2;
-    let cp = math.cos(st.cam_yaw) * math.cos(pitch);
-    let sp = math.sin(st.cam_yaw) * math.cos(pitch);
-    let eye = wm.v3(radius * cp, 0.6 + radius * math.sin(pitch), radius * sp);
+    let cp = Math.Cos(st.cam_yaw) * Math.Cos(pitch);
+    let sp = Math.Sin(st.cam_yaw) * Math.Cos(pitch);
+    let eye = wm.v3(radius * cp, 0.6 + radius * Math.Sin(pitch), radius * sp);
     let look = wm.v3(0.0, 0.55, 0.0);
     let aspect = (img.w as float64) / (img.h as float64);
     let vp = wm.mat4_mul(
         wm.mat4_perspective(wm.rad(58.0), aspect, 0.1, 100.0),
         wm.mat4_look_at(eye, look, wm.v3(0.0, 1.0, 0.0))
     );
-    var tris: List<Tri> = list.new();
+    var tris: List<Tri> = List.New();
 
     // 6x6 checkerboard ground; center below the plane forces upward normals.
     let half = 3.6;
@@ -316,8 +316,8 @@ pub fn render(img: frame.Image, st: State, stats: frame.Stats) {
     }
 
     var ti: int64 = 0;
-    while ti < st.targets.len() {
-        let tg = st.targets.get(ti as int32);
+    while ti < st.targets.Len() {
+        let tg = st.targets.Get(ti as int32);
         if tg.taken == false {
             add_pyramid(tris, vp, img.w, img.h, tg.x, 0.22, tg.z, 1.0, 244, 196, 72, stats);
         } else {
@@ -333,8 +333,8 @@ pub fn render(img: frame.Image, st: State, stats: frame.Stats) {
 
     sort_tris(tris);
     var i: int64 = 0;
-    while i < tris.len() {
-        let t = tris.get(i as int32);
+    while i < tris.Len() {
+        let t = tris.Get(i as int32);
         frame.draw_triangle(img,
             t.x0, t.y0, t.z0, t.x1, t.y1, t.z1, t.x2, t.y2, t.z2,
             frame.clamp_byte(t.r), frame.clamp_byte(t.g), frame.clamp_byte(t.b), stats);
@@ -349,38 +349,38 @@ pub fn scenario_states() -> List<State> {
     let s1 = drive(s0, 24, input(1.0, 0.0, 0.5, false), DT);
     let s2pre = drive(s1, 4, input(0.0, 0.0, 0.3, false), DT);
     let s2 = step(s2pre, input(0.0, 0.0, 0.0, true), DT);
-    var states: List<State> = list.new();
-    states.push(s0); states.push(s1); states.push(s2);
+    var states: List<State> = List.New();
+    states.Push(s0); states.Push(s1); states.Push(s2);
     return states;
 }
 
 // Renders three deterministic states twice, dumps three PNGs, and reports.
 pub fn run_demo(verbose: bool) -> Demo3DReport {
     let states = scenario_states();
-    let s2 = states.get(2 as int32);
-    var names: List<string> = list.new();
-    names.push("start"); names.push("mid"); names.push("end");
+    let s2 = states.Get(2 as int32);
+    var names: List<string> = List.New();
+    names.Push("start"); names.Push("mid"); names.Push("end");
 
-    var hashes: List<int64> = list.new();
-    var hashes2: List<int64> = list.new();
-    var paths: List<string> = list.new();
+    var hashes: List<int64> = List.New();
+    var hashes2: List<int64> = List.New();
+    var paths: List<string> = List.New();
     var total_triangles: int64 = 0;
     var pass: int64 = 0;
     while pass < 2 {
         var k: int64 = 0;
-        while k < states.len() {
+        while k < states.Len() {
             let img = frame.image_new(SHOT_W, SHOT_H);
             let stt = frame.stats_new();
-            render(img, states.get(k as int32), stt);
+            render(img, states.Get(k as int32), stt);
             let h = frame.frame_hash(img);
             if pass == 0 {
                 total_triangles += stt.triangles;
-                hashes.push(h);
-                let path = "build/shots/demo3d-" + names.get(k as int32) + ".png";
-                paths.push(path);
+                hashes.Push(h);
+                let path = "build/shots/demo3d-" + names.Get(k as int32) + ".png";
+                paths.Push(path);
                 image_io.save_png(img, path);
             } else {
-                hashes2.push(h);
+                hashes2.Push(h);
             }
             k += 1;
         }
@@ -389,13 +389,13 @@ pub fn run_demo(verbose: bool) -> Demo3DReport {
 
     var stable = true;
     var j: int64 = 0;
-    while j < hashes.len() {
-        if hashes.get(j as int32) != hashes2.get(j as int32) { stable = false; }
+    while j < hashes.Len() {
+        if hashes.Get(j as int32) != hashes2.Get(j as int32) { stable = false; }
         j += 1;
     }
 
     let report = new Demo3DReport {
-        frames: states.len(),
+        frames: states.Len(),
         score: s2.score,
         triangles: total_triangles,
         hash_stable: stable,
@@ -405,17 +405,17 @@ pub fn run_demo(verbose: bool) -> Demo3DReport {
     if verbose {
         var hs = "false";
         if stable { hs = "true"; }
-        io.println("demo3d frames={report.frames} score={report.score} triangles={report.triangles} hash_stable={hs}");
-        let h0 = hashes.get(0 as int32);
-        let h1 = hashes.get(1 as int32);
-        let h2 = hashes.get(2 as int32);
-        let p0 = paths.get(0 as int32);
-        let p1 = paths.get(1 as int32);
-        let p2 = paths.get(2 as int32);
-        io.println("demo3d hash_start={h0} hash_mid={h1} hash_end={h2}");
-        io.println("demo3d png_start={p0}");
-        io.println("demo3d png_mid={p1}");
-        io.println("demo3d png_end={p2}");
+        Io.Println("demo3d frames={report.frames} score={report.score} triangles={report.triangles} hash_stable={hs}");
+        let h0 = hashes.Get(0 as int32);
+        let h1 = hashes.Get(1 as int32);
+        let h2 = hashes.Get(2 as int32);
+        let p0 = paths.Get(0 as int32);
+        let p1 = paths.Get(1 as int32);
+        let p2 = paths.Get(2 as int32);
+        Io.Println("demo3d hash_start={h0} hash_mid={h1} hash_end={h2}");
+        Io.Println("demo3d png_start={p0}");
+        Io.Println("demo3d png_mid={p1}");
+        Io.Println("demo3d png_end={p2}");
     }
     return report;
 }

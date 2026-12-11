@@ -16,13 +16,13 @@ pub fn v3_dot(a: Vec3, b: Vec3) -> float64 { return a.x * b.x + a.y * b.y + a.z 
 pub fn v3_cross(a: Vec3, b: Vec3) -> Vec3 {
     return v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
 }
-pub fn v3_len(a: Vec3) -> float64 { return math.sqrt(v3_dot(a, a)); }
+pub fn v3_len(a: Vec3) -> float64 { return Math.Sqrt(v3_dot(a, a)); }
 pub fn v3_norm(a: Vec3) -> Vec3 {
     let l = v3_len(a);
     if l == 0.0 { return v3(0.0, 0.0, 0.0); }
     return v3_scale(a, 1.0 / l);
 }
-pub fn rad(deg: float64) -> float64 { return deg * math.pi() / 180.0; }
+pub fn rad(deg: float64) -> float64 { return deg * Math.Pi() / 180.0; }
 pub fn clampf(v: float64, lo: float64, hi: float64) -> float64 {
     if v < lo { return lo; }
     if v > hi { return hi; }
@@ -35,16 +35,16 @@ fn mat4_from_cols(
     c0: float64, c1: float64, c2: float64, c3: float64,
     d0: float64, d1: float64, d2: float64, d3: float64
 ) -> Mat4 {
-    var m: List<float64> = list.new();
-    m.push(a0); m.push(a1); m.push(a2); m.push(a3);
-    m.push(b0); m.push(b1); m.push(b2); m.push(b3);
-    m.push(c0); m.push(c1); m.push(c2); m.push(c3);
-    m.push(d0); m.push(d1); m.push(d2); m.push(d3);
+    var m: List<float64> = List.New();
+    m.Push(a0); m.Push(a1); m.Push(a2); m.Push(a3);
+    m.Push(b0); m.Push(b1); m.Push(b2); m.Push(b3);
+    m.Push(c0); m.Push(c1); m.Push(c2); m.Push(c3);
+    m.Push(d0); m.Push(d1); m.Push(d2); m.Push(d3);
     return new Mat4 { m: m };
 }
 
 pub fn mat4_mul(a: Mat4, b: Mat4) -> Mat4 {
-    var out: List<float64> = list.new();
+    var out: List<float64> = List.New();
     var col: int64 = 0;
     while col < 4 {
         var row: int64 = 0;
@@ -52,10 +52,10 @@ pub fn mat4_mul(a: Mat4, b: Mat4) -> Mat4 {
             var s: float64 = 0.0;
             var k: int64 = 0;
             while k < 4 {
-                s = s + a.m.get((k * 4 + row) as int32) * b.m.get((col * 4 + k) as int32);
+                s = s + a.m.Get((k * 4 + row) as int32) * b.m.Get((col * 4 + k) as int32);
                 k += 1;
             }
-            out.push(s);
+            out.Push(s);
             row += 1;
         }
         col += 1;
@@ -64,7 +64,7 @@ pub fn mat4_mul(a: Mat4, b: Mat4) -> Mat4 {
 }
 
 pub fn mat4_perspective(fov_rad: float64, aspect: float64, near: float64, far: float64) -> Mat4 {
-    let f = 1.0 / math.tan(fov_rad / 2.0);
+    let f = 1.0 / Math.Tan(fov_rad / 2.0);
     let inv = 1.0 / (near - far);
     return mat4_from_cols(
         f / aspect, 0.0, 0.0, 0.0,
@@ -87,8 +87,8 @@ pub fn mat4_look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
 }
 
 pub fn mat4_rotate_y(a: float64) -> Mat4 {
-    let c = math.cos(a);
-    let s = math.sin(a);
+    let c = Math.Cos(a);
+    let s = Math.Sin(a);
     return mat4_from_cols(
         c, 0.0, -s, 0.0,
         0.0, 1.0, 0.0, 0.0,
@@ -108,9 +108,9 @@ pub fn mat4_translate(t: Vec3) -> Mat4 {
 
 pub fn mat4_point(m: Mat4, p: Vec3) -> Vec4 {
     let a = m.m;
-    let x = a.get(0) * p.x + a.get(4) * p.y + a.get(8) * p.z + a.get(12);
-    let y = a.get(1) * p.x + a.get(5) * p.y + a.get(9) * p.z + a.get(13);
-    let z = a.get(2) * p.x + a.get(6) * p.y + a.get(10) * p.z + a.get(14);
-    let w = a.get(3) * p.x + a.get(7) * p.y + a.get(11) * p.z + a.get(15);
+    let x = a.Get(0) * p.x + a.Get(4) * p.y + a.Get(8) * p.z + a.Get(12);
+    let y = a.Get(1) * p.x + a.Get(5) * p.y + a.Get(9) * p.z + a.Get(13);
+    let z = a.Get(2) * p.x + a.Get(6) * p.y + a.Get(10) * p.z + a.Get(14);
+    let w = a.Get(3) * p.x + a.Get(7) * p.y + a.Get(11) * p.z + a.Get(15);
     return new Vec4 { x: x, y: y, z: z, w: w };
 }

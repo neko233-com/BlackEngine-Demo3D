@@ -9,7 +9,7 @@ fn main() {
     let r = demo3d.run_demo(true);
     let s = r.score;
     let ok = if_stable(r.hash_stable);
-    io.println("demo3d done score={s} stable={ok}");
+    Io.Println("demo3d done score={s} stable={ok}");
 }
 
 fn if_stable(v: bool) -> string {

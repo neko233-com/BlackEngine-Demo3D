@@ -3,14 +3,14 @@
 ## 目标
 
 纯 Wang、确定性、可离屏验收的小型 3D 玩法 + **二次元渲染**，作为 Android APK + adb + MuMu 视觉验收的准备件。
-主体走软件光栅，无 GPU 依赖，因此无需 `vk.linked()` 保护；APK / 无 GPU 环境同样可跑。
+主体走软件光栅，无 GPU 依赖，因此无需 `vk.linked()` 保护；APK 未验证。
 
 ## 状态机（玩法未改）
 
 ```
 State { t, yaw, cam_yaw, px, py, pz, score, flash, targets:List<Target> }
 Input { dx, dz, orbit, action }
-step(s, input, dt) -> State    // 纯函数，克隆状态后修改返回
+Step(s, input, dt) -> State    // 纯函数，克隆状态后修改返回
 ```
 
 - `yaw` 每帧固定 `dt * 1.1` 自增（旋转立方体）
@@ -41,8 +41,8 @@ step(s, input, dt) -> State    // 纯函数，克隆状态后修改返回
 2. 相机：`radius 7.2`、`pitch 0.46`、`camYaw` 环绕，`look_at(0,0.55,0)`；`perspective(58deg, aspect, 0.1, 100)`
 3. 几何：6x6 棋盘地面 + 7+7 细网格条 + 8 座雾色远景尖塔（高度按 index）+ 3 座目标金字塔（命中后变地面标记）+ 玩家立方体
 4. 每三角：世界法线翻向外侧 → `diff=max(0,dot(n,L))` → `Anime3DShade` 量化为 3/4 级 **toon ramp** → **rim light**（`1-dot(n,V) > 0.55` 时向 rim 色插值）→ **卡通高光**（`dot(n,half)>0.82` 时向 highlight 插值）
-5. 远到近深度排序 + 屏幕空间重心填充 + 逐像素深度测试（`frame.draw_triangle`）
-6. **描边**：屏幕空间边缘检测。先用 `frame.copy_rgb` 做快照，比较右/下邻像素的 RGB 曼哈顿距离 > 48 则写轮廓色；快照保证结果顺序无关（非级联）
+5. 远到近深度排序 + 屏幕空间重心填充 + 逐像素深度测试（`frame.DrawTriangle`）
+6. **描边**：屏幕空间边缘检测。先用 `frame.CopyRgb` 做快照，比较右/下邻像素的 RGB 曼哈顿距离 > 48 则写轮廓色；快照保证结果顺序无关（非级联）
 7. **命中特效**：`flash>0` 时在首个被拾取目标周围画 12 个确定性火花方块，颜色在 `accent`/`highlight` 间交替
 8. **像素风 HUD**：带边框的得分面板、角标、命中上下闪条，最后绘制（不被描边覆盖）
 
@@ -50,27 +50,21 @@ step(s, input, dt) -> State    // 纯函数，克隆状态后修改返回
 
 ## 确定性
 
-- `run_demo` 对同一组三状态渲染两遍，逐帧比较 `frame_hash`；不一致写 -1 并使 `hash_stable=false`
+- `RunDemo` 对同一组三状态渲染两遍，逐帧比较 `frame_hash`；不一致会使 `hash_stable=false`
 - 三帧哈希互不相同（旋转 / 移动 / 命中均可从像素验证）
 - `palette_hash_changed`：同一 start 场景切到调色板 1 后 `frame_hash` 必须变化
-- 测试双跑 `step` 输入流逐字段比对；`shot_check.inspect_header` 校验三张 PNG 签名/尺寸，`inspect` 完整解码起始帧并计非黑像素（解释器里全解码三张太慢）
+- 测试双跑 `Step` 输入流逐字段比对；`shot_check.InspectHeader` 校验三张 PNG 签名/尺寸，`Inspect` 完整解码起始帧并计非黑像素（解释器里全解码三张太慢）
 
-## 验证命令
+## 美术检查和验证
 
-```powershell
-$w = "$env:USERPROFILE\Desktop\Code\neko233-Projects\wang\target\debug\wang.exe"
-& $w check src\main.wang
-& $w run src\main.wang
-& $w test tests\demo_3d.test.wang -j 1
-& $w test tests\demo_3d.test.wang -j 1 --native
-```
+`Review` 使用同一个移动后的玩法快照，半径 11.8、俯角 0.57、方位角偏移 0.26，焦点高度 0.86。它绘制晚霞、分层剪影、悬空平台和水晶，关闭全屏描边与回归 HUD。见 [本地命令](../README.md)。
 
 ## 限制
 
-- 无真实键盘 / 触摸输入：由宿主把输入映射为 `Input` 传入 `step`
-- 无 GPU / Vulkan / 纹理 / 真实阴影；刻意保持软件路径以保证 APK 可跑
+- 无真实键盘 / 触摸输入：由宿主把输入映射为 `Input` 传入 `Step`
+- 无 GPU / Vulkan / 纹理 / 真实阴影。APK 未验证
 - 描边是简化屏幕空间边缘检测，不是 inverted hull；无抗锯齿
-- PNG 为 stored DEFLATE（无压缩），只保证像素正确与可解码；只在 `image_io.wang` / `run_demo` 落盘
+- PNG 为 stored DEFLATE（无压缩），只保证像素正确与可解码；只在 `image_io.wang` / `RunDemo` 落盘
 - 三帧尺寸 96x72：解释器中 PNG CRC 与解码昂贵，刻意小规模
-- native AOT：[blocked] wang 1.0.0 的 AOT 尚不支持内建 `Math.Cos` / `Math.Sin`（实测 `--native`：0 passed, 1 unsupported，文件级 unsupported）；解释器套件为权威证据
+- macOS VM 和 native 各通过 11/11，原生 AOT 主程序已实跑。Windows、Linux 未验证。
 - APK / adb / MuMu：[blocked] 本机未安装、未执行

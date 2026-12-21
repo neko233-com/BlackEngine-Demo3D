@@ -7,8 +7,9 @@ import "../src/demo3d.wang" as demo;
 import "../src/anime3d.wang" as anime;
 import "../src/frame.wang" as frame;
 import "../src/shot_check.wang" as shot_check;
+import "../src/image_io.wang" as image_io;
 
-@version("1")
+@Version("1")
 
 class AnimeResult {
     img: frame.Image;
@@ -16,38 +17,41 @@ class AnimeResult {
     anime: anime.AnimeStats;
 }
 
-fn tiny_render(st: demo.State, stats: frame.Stats) -> frame.Image {
-    let img = frame.image_new(24, 18);
-    demo.render(img, st, stats);
+fn TinyRender(st: demo.State, stats: frame.Stats) -> frame.Image {
+    let img = frame.ImageNew(24, 18);
+    demo.Render(img, st, stats);
     return img;
 }
 
-fn tiny_anime(st: demo.State, pal: anime.AnimePalette, out: anime.AnimeOutline) -> AnimeResult {
-    let img = frame.image_new(24, 18);
-    let stt = frame.stats_new();
-    let a = anime.Anime3DRender(img, demo.to_anime_scene(st), stt, pal, out);
+fn TinyAnime(st: demo.State, pal: anime.AnimePalette, out: anime.AnimeOutline) -> AnimeResult {
+    let img = frame.ImageNew(24, 18);
+    let stt = frame.StatsNew();
+    let a = anime.Anime3DRender(img, demo.ToAnimeScene(st), stt, pal, out);
     return new AnimeResult { img: img, stats: stt, anime: a };
 }
 
-fn push_unique(dst: List<int64>, v: int64) {
-    var seen = false;
-    var i: int64 = 0;
-    while i < dst.Len() {
-        if dst.Get(i as int32) == v { seen = true; }
-        i += 1;
+class UniqueValues {
+    dst: List<int64>;
+    fn Add(v: int64) {
+        var i: int64 = 0;
+        while (i < self.dst.Len()) {
+            if (self.dst.Get(i as int32) == v) { return; }
+            i += 1;
+        }
+        self.dst.Push(v);
     }
-    if seen == false { dst.Push(v); }
+    fn Len() -> int64 { return self.dst.Len(); }
 }
 
-@test("step(state, dt) is deterministic for identical input streams")
-fn step_is_deterministic() {
-    var a = demo.initial_state();
-    var b = demo.initial_state();
-    let inp = demo.input(1.0, 0.25, 0.4, false);
+@Test("Step(state, dt) is deterministic for identical input streams")
+fn StepIsDeterministic() {
+    var a = demo.InitialState();
+    var b = demo.InitialState();
+    let inp = demo.NewInput(1.0, 0.25, 0.4, false);
     var i: int64 = 0;
-    while i < 20 {
-        a = demo.step(a, inp, 1.0 / 60.0);
-        b = demo.step(b, inp, 1.0 / 60.0);
+    while (i < 20) {
+        a = demo.Step(a, inp, 1.0 / 60.0);
+        b = demo.Step(b, inp, 1.0 / 60.0);
         i += 1;
     }
     AssertEq(a.t, b.t);
@@ -63,54 +67,55 @@ fn step_is_deterministic() {
     Io.Println("step_deterministic t={t} px={px} yaw={yaw}");
 }
 
-@test("action near target collects it exactly once and increments score")
-fn pickup_scores_once() {
-    let s0 = demo.initial_state();
-    let s1 = demo.drive(s0, 24, demo.input(1.0, 0.0, 0.0, false), 1.0 / 60.0);
-    let s2 = demo.step(s1, demo.input(0.0, 0.0, 0.0, true), 1.0 / 60.0);
+@Test("action near target collects it exactly once and increments score")
+fn PickupScoresOnce() {
+    let s0 = demo.InitialState();
+    let s1 = demo.Drive(s0, 24, demo.NewInput(1.0, 0.0, 0.0, false), 1.0 / 60.0);
+    let s2 = demo.Step(s1, demo.NewInput(0.0, 0.0, 0.0, true), 1.0 / 60.0);
     AssertEq(s2.score, 1);
     AssertEq(s2.targets.Get(0 as int32).taken, true);
     AssertEq(s2.targets.Get(1 as int32).taken, false);
     Assert(s2.flash > 0.0);
-    let s3 = demo.step(s2, demo.input(0.0, 0.0, 0.0, true), 1.0 / 60.0);
+    let s3 = demo.Step(s2, demo.NewInput(0.0, 0.0, 0.0, true), 1.0 / 60.0);
     AssertEq(s3.score, 1);
 }
 
-@test("software render is non-black and frame_hash is stable across two runs")
-fn render_hash_stable() {
-    let st = demo.initial_state();
-    let sa = frame.stats_new();
-    let a = tiny_render(st, sa);
-    let sb = frame.stats_new();
-    let b = tiny_render(st, sb);
-    let ha = frame.frame_hash(a);
-    let hb = frame.frame_hash(b);
+@Test("software render is non-black and frame_hash is stable across two runs")
+fn RenderHashStable() {
+    let st = demo.InitialState();
+    let sa = frame.StatsNew();
+    let a = TinyRender(st, sa);
+    let sb = frame.StatsNew();
+    let b = TinyRender(st, sb);
+    let ha = frame.FrameHash(a);
+    let hb = frame.FrameHash(b);
     AssertEq(ha, hb);
     Assert(ha != 0);
-    Assert(frame.nonblack(a) > 0);
+    Assert(frame.Nonblack(a) > 0);
     Assert(sa.triangles > 0);
     Assert(sa.pixels > 0);
-    let nb = frame.nonblack(a);
+    let nb = frame.Nonblack(a);
     let tri = sa.triangles;
     let px = sa.pixels;
     Io.Println("render_hash h={ha} nonblack={nb} triangles={tri} pixels={px}");
 }
 
-@test("rotated / moved frame differs from the start frame")
-fn frames_visually_differ() {
-    let s0 = demo.initial_state();
-    let s1 = demo.drive(s0, 24, demo.input(1.0, 0.0, 0.5, false), 1.0 / 60.0);
-    let sa = frame.stats_new();
-    let sb = frame.stats_new();
-    let h0 = frame.frame_hash(tiny_render(s0, sa));
-    let h1 = frame.frame_hash(tiny_render(s1, sb));
+@Test("rotated / moved frame differs from the start frame")
+fn FramesVisuallyDiffer() {
+    let s0 = demo.InitialState();
+    let s1 = demo.Drive(s0, 24, demo.NewInput(1.0, 0.0, 0.5, false), 1.0 / 60.0);
+    let sa = frame.StatsNew();
+    let sb = frame.StatsNew();
+    let h0 = frame.FrameHash(TinyRender(s0, sa));
+    let h1 = frame.FrameHash(TinyRender(s1, sb));
     Assert(h0 != h1);
     Io.Println("frame_diff start={h0} mid={h1}");
 }
 
-@test("three PNG shots are valid non-black files; hashes stable and distinct")
-fn shots_valid() {
-    let states = demo.scenario_states();
+@Test("three PNG shots are valid non-black files; hashes stable and distinct")
+fn ShotsValid() {
+    Sys.FsMkdirAll("build/proof");
+    let states = demo.ScenarioStates();
     AssertEq(states.Len(), 3);
     var names: List<string> = List.New();
     names.Push("start");
@@ -119,9 +124,12 @@ fn shots_valid() {
 
     var i: int64 = 0;
     var prev: int64 = -1;
-    while i < 3 {
-        let path = "build/shots/demo3d-" + names.Get(i as int32) + ".png";
-        let hd = shot_check.inspect_header(path);
+    while (i < 3) {
+        let path = "build/proof/demo3d-" + names.Get(i as int32) + ".png";
+        let source = frame.ImageNew(96, 72);
+        demo.Render(source, states.Get(i as int32), frame.StatsNew());
+        image_io.SavePng(source, path);
+        let hd = shot_check.InspectHeader(path);
         AssertEq(hd.ok, true);
         AssertEq(hd.w, 96);
         AssertEq(hd.h, 72);
@@ -135,18 +143,18 @@ fn shots_valid() {
 
         // Full IDAT decode is expensive in the interpreter; prove it on one
         // shot and prove non-black framebuffer pixels on all three states.
-        if i == 0 {
-            let info = shot_check.inspect(path);
+        if (i == 0) {
+            let info = shot_check.Inspect(path);
             AssertEq(info.ok, true);
             Assert(info.nonblack > 0);
             Assert(info.nonblack <= info.w * info.h);
             let nb = info.nonblack;
             Io.Println("shot_start decoded nonblack={nb}");
         }
-        let stt = frame.stats_new();
-        let img = tiny_render(states.Get(i as int32), stt);
-        Assert(frame.nonblack(img) > 0);
-        let hh = frame.frame_hash(img);
+        let stt = frame.StatsNew();
+        let img = TinyRender(states.Get(i as int32), stt);
+        Assert(frame.Nonblack(img) > 0);
+        let hh = frame.FrameHash(img);
         Assert(hh != prev);
         prev = hh;
         i += 1;
@@ -156,25 +164,25 @@ fn shots_valid() {
     Io.Println("shots_ok count=3 score={end_score} last_hash={prev}");
 }
 
-@test("anime toon ramp quantises diffuse into 4 and 3 flat bands")
-fn anime_toon_ramp_levels() {
+@Test("anime toon ramp quantises diffuse into 4 and 3 flat bands")
+fn AnimeToonRampLevels() {
     let cyber = anime.Anime3DPalette(0);
     let forest = anime.Anime3DPalette(1);
     AssertEq(cyber.levels, 4);
     AssertEq(forest.levels, 3);
-    let base = frame.pack_rgb(236, 92, 132);
+    let base = frame.PackRgb(236, 92, 132);
 
-    var bands4: List<int64> = List.New();
-    var shade4: List<int64> = List.New();
-    var bands3: List<int64> = List.New();
-    var shade3: List<int64> = List.New();
+    let bands4 = new UniqueValues { dst: List.New() };
+    let shade4 = new UniqueValues { dst: List.New() };
+    let bands3 = new UniqueValues { dst: List.New() };
+    let shade3 = new UniqueValues { dst: List.New() };
     var i: int64 = 0;
-    while i < 21 {
+    while (i < 21) {
         let v = (i as float64) / 20.0;
-        push_unique(bands4, anime.Anime3DToonLevel(v, cyber.levels));
-        push_unique(shade4, anime.Anime3DShade(base, v, cyber.levels));
-        push_unique(bands3, anime.Anime3DToonLevel(v, forest.levels));
-        push_unique(shade3, anime.Anime3DShade(base, v, forest.levels));
+        bands4.Add(anime.Anime3DToonLevel(v, cyber.levels));
+        shade4.Add(anime.Anime3DShade(base, v, cyber.levels));
+        bands3.Add(anime.Anime3DToonLevel(v, forest.levels));
+        shade3.Add(anime.Anime3DShade(base, v, forest.levels));
         i += 1;
     }
     AssertEq(bands4.Len(), 4);
@@ -184,16 +192,16 @@ fn anime_toon_ramp_levels() {
     Io.Println("anime_ramp cyber={bands4.Len()} forest={bands3.Len()} shade4={shade4.Len()} shade3={shade3.Len()}");
 }
 
-@test("anime render emits cel bands, outline pixels and non-black frame")
-fn anime_render_features() {
-    let st = demo.initial_state();
-    let r = tiny_anime(st, anime.Anime3DPalette(0), anime.Anime3DOutline(true, 1));
+@Test("anime render emits cel bands, outline pixels and non-black frame")
+fn AnimeRenderFeatures() {
+    let st = demo.InitialState();
+    let r = TinyAnime(st, anime.Anime3DPalette(0), anime.Anime3DOutline(true, 1));
     Assert(r.anime.toonBands >= 3);
     Assert(r.anime.toonBands <= 4);
     Assert(r.anime.outlinePixels > 0);
     Assert(r.anime.rimFaces > 0);
     Assert(r.anime.specFaces > 0);
-    Assert(frame.nonblack(r.img) > 0);
+    Assert(frame.Nonblack(r.img) > 0);
     Assert(r.stats.triangles > 0);
     Assert(r.stats.pixels > 0);
     let bands = r.anime.toonBands;
@@ -204,44 +212,56 @@ fn anime_render_features() {
     Io.Println("anime_render bands={bands} outline_px={edges} rim_faces={rim} spec_faces={spec} triangles={tri}");
 }
 
-@test("outline toggle changes hash and outline pixel count")
-fn anime_outline_toggle() {
-    let st = demo.initial_state();
+@Test("outline toggle changes hash and outline pixel count")
+fn AnimeOutlineToggle() {
+    let st = demo.InitialState();
     let pal = anime.Anime3DPalette(0);
-    let on = tiny_anime(st, pal, anime.Anime3DOutline(true, 1));
-    let off = tiny_anime(st, pal, anime.Anime3DOutline(false, 1));
+    let on = TinyAnime(st, pal, anime.Anime3DOutline(true, 1));
+    let off = TinyAnime(st, pal, anime.Anime3DOutline(false, 1));
     Assert(on.anime.outlinePixels > 0);
     AssertEq(off.anime.outlinePixels, 0);
-    Assert(frame.frame_hash(on.img) != frame.frame_hash(off.img));
+    Assert(frame.FrameHash(on.img) != frame.FrameHash(off.img));
     let edges = on.anime.outlinePixels;
     Io.Println("anime_outline on_px={edges} off_px=0");
 }
 
-@test("palette switch changes frame_hash for an identical scene")
-fn anime_palette_switch() {
-    let st = demo.initial_state();
-    let a = tiny_anime(st, anime.Anime3DPalette(0), anime.Anime3DOutline(true, 1));
-    let b = tiny_anime(st, anime.Anime3DPalette(1), anime.Anime3DOutline(true, 1));
+@Test("palette switch changes frame_hash for an identical scene")
+fn AnimePaletteSwitch() {
+    let st = demo.InitialState();
+    let a = TinyAnime(st, anime.Anime3DPalette(0), anime.Anime3DOutline(true, 1));
+    let b = TinyAnime(st, anime.Anime3DPalette(1), anime.Anime3DOutline(true, 1));
     AssertEq(a.anime.toonBands, 4);
     AssertEq(b.anime.toonBands, 3);
-    Assert(frame.frame_hash(a.img) != frame.frame_hash(b.img));
-    let ha = frame.frame_hash(a.img);
-    let hb = frame.frame_hash(b.img);
+    Assert(frame.FrameHash(a.img) != frame.FrameHash(b.img));
+    let ha = frame.FrameHash(a.img);
+    let hb = frame.FrameHash(b.img);
     Io.Println("anime_palette cyber={ha} forest={hb}");
 }
 
-@test("hit flash produces deterministic spark pixels")
-fn anime_hit_sparks() {
-    let s0 = demo.initial_state();
-    let s1 = demo.drive(s0, 24, demo.input(1.0, 0.0, 0.0, false), 1.0 / 60.0);
-    let s2 = demo.step(s1, demo.input(0.0, 0.0, 0.0, true), 1.0 / 60.0);
+@Test("hit flash produces deterministic spark pixels")
+fn AnimeHitSparks() {
+    let s0 = demo.InitialState();
+    let s1 = demo.Drive(s0, 24, demo.NewInput(1.0, 0.0, 0.0, false), 1.0 / 60.0);
+    let s2 = demo.Step(s1, demo.NewInput(0.0, 0.0, 0.0, true), 1.0 / 60.0);
     let pal = anime.Anime3DPalette(0);
     let out = anime.Anime3DOutline(true, 1);
-    let a = tiny_anime(s2, pal, out);
-    let b = tiny_anime(s2, pal, out);
+    let a = TinyAnime(s2, pal, out);
+    let b = TinyAnime(s2, pal, out);
     Assert(a.anime.sparkPixels > 0);
     AssertEq(a.anime.sparkPixels, b.anime.sparkPixels);
-    AssertEq(frame.frame_hash(a.img), frame.frame_hash(b.img));
+    AssertEq(frame.FrameHash(a.img), frame.FrameHash(b.img));
     let sp = a.anime.sparkPixels;
     Io.Println("anime_sparks px={sp}");
+}
+@Test
+fn DuskCameraReplaysTheSameScene() {
+    let states = demo.ScenarioStates();
+    let mid = demo.ToAnimeScene(states.Get(1));
+    let first = anime.Review(mid, 128, 72);
+    let second = anime.Review(mid, 128, 72);
+    let end = anime.Review(demo.ToAnimeScene(states.Get(2)), 128, 72);
+    Assert(frame.Nonblack(first) > 9000);
+    AssertEq(frame.FrameHash(first), frame.FrameHash(second));
+    Assert(frame.FrameHash(first) != frame.FrameHash(end));
+    AssertEq(mid.score, 0);
 }

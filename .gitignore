@@ -3,3 +3,5 @@ dist/
 *.log
 build/demo3d.exe
 build/demo3d
+
+build/proof/

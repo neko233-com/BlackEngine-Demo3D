@@ -2,14 +2,14 @@
 
 独立 git demo 仓库。**不是** BlackEngine 主仓模块，不修改主仓 / wang 仓库任何文件。
 纯 Wang 实现的小型 3D 玩法 demo：**二次元（cel / anime）渲染** + 确定性玩法，
-软件光栅，无 GPU / FFI 依赖，可在 APK / 无 GPU 环境运行。
+软件光栅，无 GPU / FFI 依赖，已在 macOS 离屏运行。
 
 ## 玩法
 
 旋转的玩家立方体在地面网格上移动；三座浮动金字塔是目标。用显式输入驱动，
 靠近目标（XZ 距离 < 0.95）时按 action 拾取，得分 +1。
 
-输入映射（demo 不读真实键盘，键盘只由宿主映射到 `Input` 传入 `step`）：
+输入映射（demo 不读真实键盘，键盘只由宿主映射到 `Input` 传入 `Step`）：
 
 | 键（约定） | Input 字段 |
 |---|---|
@@ -18,7 +18,7 @@
 | Q / E | `orbit = -1 / +1`（相机环绕） |
 | Space | `action = true`（拾取） |
 
-`step(state, input, dt)` 是纯函数：无墙钟、无随机源、无可变模块全局。同一输入流双跑逐字段一致。
+`Step(state, input, dt)` 是纯函数：无墙钟、无随机源、无可变模块全局。同一输入流双跑逐字段一致。
 
 ## 二次元表现
 
@@ -47,37 +47,42 @@
 | `src/frame.wang` | RGB8 帧缓冲 + 深度三角形填充 + 色彩工具 | 参考 `src/core/image.wang`，自写最小光栅 |
 | `src/anime3d.wang` | cel 渲染：toon / 描边 / rim / 高光 / 天穹 / 火花 | 新代码，纯计算 |
 | `src/png.wang` | 纯 Wang PNG 编码（stored DEFLATE） | 参考 `src/core/png.wang` |
-| `src/image_io.wang` | `fs.write_bytes` 落盘 | 参考 `src/core/image_io.wang` |
+| `src/image_io.wang` | `Sys.FsWriteBytes` 落盘 | 参考 `src/core/image_io.wang` |
 | `src/shot_check.wang` | PNG 签名 / IHDR / 非黑像素校验 | 参考 `src/tools/visual_verify.wang` |
-| `src/demo3d.wang` | 玩法 + `run_demo` + 渲染接线 | 新代码 |
+| `src/demo3d.wang` | 玩法 + `RunDemo` + 渲染接线 | 新代码 |
 
 未使用 BlackEngine 的 GPU / Vulkan 路径；**无可选 GPU 分支**，因此无需 `vk.linked()` 保护。
 若将来接入 GPU，必须显式保护 `if !vk.linked() { return; }`，且不得静默降级。
 
-## 命令（仓库根目录，PowerShell）
+## 命令（各仓库同级，从本仓根目录运行）
 
 ```powershell
-$w = "$env:USERPROFILE\Desktop\Code\neko233-Projects\wang\target\debug\wang.exe"
-
-& $w check src\main.wang
-& $w run src\main.wang                         # 解释器跑，落三张 PNG + 打印玩法/渲染证据
-& $w build-bin src\main.wang --backend native --no-plugins -o build\demo3d
-& .\build\demo3d\blackengine-demo3d.exe         # native AOT 跑（更快）
-
-& $w test tests\demo_3d.test.wang -j 1           # 解释器套件
-& $w test tests\demo_3d.test.wang -j 1 --native   # native 套件（见限制）
+. ../BlackEngine/scripts/guard.ps1
+$w = Get-Wang
+$test = "tests/demo_3d.test.wang"
+Invoke-BeProcess $w @('check','src/main.wang') 30
+Invoke-BeProcess $w @('test',$test,'-j','1') 170
+Invoke-BeProcess $w @('test',$test,'-j','1','--native') 150
+Invoke-BeProcess $w @('build-bin','src/main.wang','--backend','native','--no-plugins','-o','build/proof/demo') 120
+$exe = 'blackengine-demo3d'
+if ($IsWindows) { $exe += '.exe' }
+Invoke-BeProcess (Join-Path $PWD "build/proof/demo/$exe") @() 90
 ```
+
+## 对照同一帧
+
+打开 `build/proof/demo3d-mid.png` 和 `build/proof/demo3d-dusk.png`。前者为 96×72 的回归帧，后者为 640×360 的美术检查帧。两者取自同一个移动后的玩法快照。美术视图拉远并转动相机，以机器人和悬浮水晶标记玩家与目标，增加城市远景与悬空平台。水晶的视觉高度不参与 XZ 拾取判定。两张图都由本仓 Wang 软件光栅生成，无法反映 BlackEngine 的 GPU 能力。跟踪中的历史 `build/shots/` 保持不变。
 
 ## 视觉证据
 
-`build/shots/demo3d-start.png`（起始）、`demo3d-mid.png`（旋转/移动后）、
+`build/proof/demo3d-start.png`（起始）、`demo3d-mid.png`（旋转/移动后）、
 `demo3d-end.png`（目标命中后，得分 1）。尺寸 96x72，8-bit RGB PNG。
 测试校验：三张 PNG 签名 + IHDR 尺寸（解释器快速路径）、起始帧 IDAT 完整解码后非黑像素 > 0、三帧 framebuffer 非黑像素 > 0、双跑 `frame_hash` 一致且三帧互不相同。
 二次元断言：toon 色阶数恰为 4 / 3（`Anime3DToonLevel` 与 `Anime3DShade` 各扫 21 点）、
 渲染 `toonBands>=3`、描边像素 > 0 且关闭描边后为 0、描边开关改变 hash、
 调色板切换改变 hash、命中火花像素 > 0 且双跑一致。
 
-`run_demo` 打印：`frames`、`score`、`triangles`、`hash_stable`、双调色板名、
+`RunDemo` 打印：`frames`、`score`、`triangles`、`hash_stable`、双调色板名、
 `palette_hash_changed`、`toon_bands`、`outline_px`、`spark_px`、`rim_faces`、`spec_faces`、
 三帧 `hash_*` 与 `png_*` 路径。
 
@@ -113,6 +118,6 @@ MuMu 侧需在「设置 → ADB」开启调试；若端口不同以模拟器显�
 
 ## 限制
 
-- native AOT：[blocked] wang 1.0.0 AOT 不支持内建 `Math.Cos` / `Math.Sin`（实测 0 passed, 1 unsupported）；解释器套件为权威证据
+- macOS VM 和 native 测试各通过 11/11，AOT 运行 score=1、hash_stable=true。Windows、Linux、Android、模拟器与真机未验证。
 - 描边为简化屏幕空间边缘检测，非 inverted hull，无抗锯齿
-- PNG 为 stored DEFLATE（无压缩），只在测试 / `run_demo` 落盘，渲染核心不读 fs
+- PNG 为 stored DEFLATE（无压缩），只在测试 / `RunDemo` 落盘，渲染核心不读 fs

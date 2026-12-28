@@ -1,3 +1,4 @@
+import "Logger.wang" as Logger;
 // Demo3D anime entry point. Runs the deterministic demo, writes three PNG
 // shots, prints gameplay + anime render evidence. No GPU / FFI dependency.
 
@@ -9,7 +10,7 @@ fn main() {
     let r = demo3d.RunDemo(true);
     let s = r.score;
     let ok = Flag(r.hash_stable);
-    Io.Println("demo3d done score={s} stable={ok}");
+    Logger.Info("demo3d done score={s} stable={ok}");
 }
 
 fn Flag(v: bool) -> string {

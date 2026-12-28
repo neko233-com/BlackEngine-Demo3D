@@ -1,3 +1,4 @@
+import "Logger.wang" as Logger;
 // Demo3D — deterministic gameplay + anime (cel) rendering wiring.
 //
 // Gameplay stays a pure (state, input, dt) function; rendering is delegated to
@@ -249,19 +250,19 @@ pub fn RunDemo(verbose: bool) -> Demo3DReport {
         if (stable) { hs = "true"; }
         var sw = "false";
         if (switched) { sw = "true"; }
-        Io.Println("demo3d frames={report.frames} score={report.score} triangles={report.triangles} hash_stable={hs}");
-        Io.Println("demo3d palette_a={report.palette_a} palette_b={report.palette_b} palette_hash_changed={sw}");
-        Io.Println("demo3d toon_bands={report.toon_bands} outline_px={report.outline_pixels} spark_px={report.spark_pixels} rim_faces={report.rim_faces} spec_faces={report.spec_faces}");
+        Logger.Info("demo3d frames={report.frames} score={report.score} triangles={report.triangles} hash_stable={hs}");
+        Logger.Info("demo3d palette_a={report.palette_a} palette_b={report.palette_b} palette_hash_changed={sw}");
+        Logger.Info("demo3d toon_bands={report.toon_bands} outline_px={report.outline_pixels} spark_px={report.spark_pixels} rim_faces={report.rim_faces} spec_faces={report.spec_faces}");
         let h0 = hashes.Get(0 as int32);
         let h1 = hashes.Get(1 as int32);
         let h2 = hashes.Get(2 as int32);
         let p0 = paths.Get(0 as int32);
         let p1 = paths.Get(1 as int32);
         let p2 = paths.Get(2 as int32);
-        Io.Println("demo3d hash_start={h0} hash_mid={h1} hash_end={h2}");
-        Io.Println("demo3d png_start={p0}");
-        Io.Println("demo3d png_mid={p1}");
-        Io.Println("demo3d png_end={p2}");
+        Logger.Info("demo3d hash_start={h0} hash_mid={h1} hash_end={h2}");
+        Logger.Info("demo3d png_start={p0}");
+        Logger.Info("demo3d png_mid={p1}");
+        Logger.Info("demo3d png_end={p2}");
     }
     return report;
 }

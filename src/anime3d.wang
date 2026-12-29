@@ -19,9 +19,9 @@ import "frame.wang" as frame;
 
 @Version("1")
 
-let CYBER_LEVELS: int64 = 4;
-let FOREST_LEVELS: int64 = 3;
-let EDGE_THRESHOLD: int64 = 48;
+const CYBER_LEVELS: int64 = 4;
+const FOREST_LEVELS: int64 = 3;
+const EDGE_THRESHOLD: int64 = 48;
 
 pub class AnimeTarget { x: float64; y: float64; z: float64; taken: bool; }
 pub class AnimeScene {
@@ -110,8 +110,8 @@ fn RampLevels(levels: int64) -> int64 {
 
 // Toon ramp: continuous diffuse [0,1] -> one of n discrete bands.
 pub fn Anime3DToonLevel(intensity: float64, levels: int64) -> int64 {
-    let n = RampLevels(levels);
-    let v = wm.Clampf(intensity, 0.0, 1.0);
+    const n = RampLevels(levels);
+    const v = wm.Clampf(intensity, 0.0, 1.0);
     var idx = (v * (n as float64)) as int64;
     if (idx < 0) { idx = 0; }
     if (idx >= n) { idx = n - 1; }
@@ -120,12 +120,12 @@ pub fn Anime3DToonLevel(intensity: float64, levels: int64) -> int64 {
 
 // Base colour multiplied by the quantised band, so a face shows flat cel tint.
 pub fn Anime3DShade(baseRGB: int64, intensity: float64, levels: int64) -> int64 {
-    let n = RampLevels(levels);
-    let band = Anime3DToonLevel(intensity, n);
-    let f = ((band as float64) + 1.0) / (n as float64);
-    let r0 = baseRGB / 65536 % 256;
-    let g0 = baseRGB / 256 % 256;
-    let b0 = baseRGB % 256;
+    const n = RampLevels(levels);
+    const band = Anime3DToonLevel(intensity, n);
+    const f = ((band as float64) + 1.0) / (n as float64);
+    const r0 = baseRGB / 65536 % 256;
+    const g0 = baseRGB / 256 % 256;
+    const b0 = baseRGB % 256;
     return frame.PackRgb(
         ((r0 as float64) * f) as int64,
         ((g0 as float64) * f) as int64,
@@ -150,39 +150,39 @@ class Ctx {
         p0: wm.Vec3, p1: wm.Vec3, p2: wm.Vec3,
         base: int64, center: wm.Vec3
     ) {
-        let q0 = Project(self.vp, self.w, self.h, p0);
-        let q1 = Project(self.vp, self.w, self.h, p1);
-        let q2 = Project(self.vp, self.w, self.h, p2);
+        const q0 = Project(self.vp, self.w, self.h, p0);
+        const q1 = Project(self.vp, self.w, self.h, p1);
+        const q2 = Project(self.vp, self.w, self.h, p2);
         if (q0.ok == false || q1.ok == false || q2.ok == false) {
             self.stats.culled += 1;
             return;
         }
         var n = wm.V3Cross(wm.V3Sub(p1, p0), wm.V3Sub(p2, p0));
-        let centroid = wm.V3Scale(wm.V3Add(wm.V3Add(p0, p1), p2), 1.0 / 3.0);
-        let outward = wm.V3Sub(centroid, center);
+        const centroid = wm.V3Scale(wm.V3Add(wm.V3Add(p0, p1), p2), 1.0 / 3.0);
+        const outward = wm.V3Sub(centroid, center);
         if (wm.V3Dot(n, outward) < 0.0) { n = wm.V3Scale(n, -1.0); }
         n = wm.V3Norm(n);
 
-        let light = wm.V3Norm(wm.V3(-0.35, 1.0, 0.45));
+        const light = wm.V3Norm(wm.V3(-0.35, 1.0, 0.45));
         var diff = wm.V3Dot(n, light);
         if (diff < 0.0) { diff = 0.0; }
-        let band = Anime3DToonLevel(diff, self.pal.levels);
+        const band = Anime3DToonLevel(diff, self.pal.levels);
         self.bands.Push(band);
         var color = Anime3DShade(base, diff, self.pal.levels);
 
         if (self.pal.name == "dusk") { color = frame.LerpRgb(color, base, 0.45); }
-        let view = wm.V3Norm(wm.V3Sub(self.eye, centroid));
+        const view = wm.V3Norm(wm.V3Sub(self.eye, centroid));
         var ndv = wm.V3Dot(n, view);
         if (ndv < 0.0) { ndv = 0.0; }
         if (ndv > 1.0) { ndv = 1.0; }
-        let rim = 1.0 - ndv;
+        const rim = 1.0 - ndv;
         if (rim > 0.55 && (self.pal.name != "dusk" || n.y < 0.99)) {
             var k = (rim - 0.55) * 1.6;
             if (k > 0.72) { k = 0.72; }
             color = frame.LerpRgb(color, self.pal.rim, k);
             self.rimFaces += 1;
         }
-        let half = wm.V3Norm(wm.V3Add(light, view));
+        const half = wm.V3Norm(wm.V3Add(light, view));
         var spec = wm.V3Dot(n, half);
         if (spec < 0.0) { spec = 0.0; }
         if (spec > 0.82 && (self.pal.name != "dusk" || n.y < 0.99)) {
@@ -190,7 +190,7 @@ class Ctx {
             self.specFaces += 1;
         }
 
-        let dep = (q0.z + q1.z + q2.z) / 3.0;
+        const dep = (q0.z + q1.z + q2.z) / 3.0;
         self.tris.Push(new Tri {
             x0: q0.x, y0: q0.y, z0: q0.z,
             x1: q1.x, y1: q1.y, z1: q1.z,
@@ -204,7 +204,7 @@ class Ctx {
         var i: int64 = 0;
         while (i < self.tris.Len()) {
             order.Push(i);
-            let key = self.tris.Get(i as int32);
+            const key = self.tris.Get(i as int32);
             var j = i - 1;
             while (j >= 0 && self.tris.Get(order.Get(j as int32) as int32).depth < key.depth) {
                 order.Set((j + 1) as int32, order.Get(j as int32));
@@ -218,15 +218,15 @@ class Ctx {
 }
 
 fn Project(vp: wm.Mat4, w: int64, h: int64, p: wm.Vec3) -> Proj {
-    let c = wm.Mat4Point(vp, p);
+    const c = wm.Mat4Point(vp, p);
     if (c.w <= 0.001) {
         return new Proj { ok: false, x: 0.0, y: 0.0, z: 1.0 };
     }
-    let nx = c.x / c.w;
-    let ny = c.y / c.w;
-    let nz = c.z / c.w;
-    let sx = (nx * 0.5 + 0.5) * (w as float64);
-    let sy = (1.0 - (ny * 0.5 + 0.5)) * (h as float64);
+    const nx = c.x / c.w;
+    const ny = c.y / c.w;
+    const nz = c.z / c.w;
+    const sx = (nx * 0.5 + 0.5) * (w as float64);
+    const sy = (1.0 - (ny * 0.5 + 0.5)) * (h as float64);
     return new Proj { ok: true, x: sx, y: sy, z: 0.5 + nz * 0.5 };
 }
 
@@ -240,7 +240,7 @@ fn AddQuad(
 }
 
 fn AddCube(ctx: Ctx, center: wm.Vec3, yaw: float64, half: float64, pal: AnimePalette) {
-    let m = wm.Mat4Mul(wm.Mat4Translate(center), wm.Mat4RotateY(yaw));
+    const m = wm.Mat4Mul(wm.Mat4Translate(center), wm.Mat4RotateY(yaw));
     var local: List<wm.Vec3> = List.New();
     local.Push(wm.V3(-half, -half, -half));
     local.Push(wm.V3(half, -half, -half));
@@ -253,7 +253,7 @@ fn AddCube(ctx: Ctx, center: wm.Vec3, yaw: float64, half: float64, pal: AnimePal
     var v: List<wm.Vec3> = List.New();
     var i: int64 = 0;
     while (i < 8) {
-        let q = wm.Mat4Point(m, local.Get(i as int32));
+        const q = wm.Mat4Point(m, local.Get(i as int32));
         v.Push(wm.V3(q.x, q.y, q.z));
         i += 1;
     }
@@ -275,17 +275,17 @@ fn AddPyramid(
     ctx: Ctx, cx: float64, cy: float64, cz: float64, scale: float64,
     base: int64
 ) {
-    let apex = wm.V3(cx, cy + 0.62 * scale, cz);
-    let b0 = wm.V3(cx - 0.3 * scale, cy, cz - 0.3 * scale);
-    let b1 = wm.V3(cx + 0.3 * scale, cy, cz - 0.3 * scale);
-    let b2 = wm.V3(cx + 0.3 * scale, cy, cz + 0.3 * scale);
-    let b3 = wm.V3(cx - 0.3 * scale, cy, cz + 0.3 * scale);
-    let mid = wm.V3(cx, cy + 0.2 * scale, cz);
+    const apex = wm.V3(cx, cy + 0.62 * scale, cz);
+    const b0 = wm.V3(cx - 0.3 * scale, cy, cz - 0.3 * scale);
+    const b1 = wm.V3(cx + 0.3 * scale, cy, cz - 0.3 * scale);
+    const b2 = wm.V3(cx + 0.3 * scale, cy, cz + 0.3 * scale);
+    const b3 = wm.V3(cx - 0.3 * scale, cy, cz + 0.3 * scale);
+    const mid = wm.V3(cx, cy + 0.2 * scale, cz);
     ctx.AddTri(apex, b0, b1, base, mid);
     ctx.AddTri(apex, b1, b2, base, mid);
     ctx.AddTri(apex, b2, b3, base, mid);
     ctx.AddTri(apex, b3, b0, base, mid);
-    let dark = frame.LerpRgb(base, ctx.pal.outline, 0.45);
+    const dark = frame.LerpRgb(base, ctx.pal.outline, 0.45);
     ctx.AddTri(b0, b2, b1, dark, mid);
     ctx.AddTri(b0, b3, b2, dark, mid);
 }
@@ -297,15 +297,15 @@ fn DrawSky(img: frame.Image, pal: AnimePalette, seed: int64) {
     while (y < img.h) {
         var t: float64 = 0.0;
         if (img.h > 1) { t = (y as float64) / ((img.h - 1) as float64); }
-        let c = frame.LerpRgb(pal.skyTop, pal.skyBottom, t);
+        const c = frame.LerpRgb(pal.skyTop, pal.skyBottom, t);
         frame.FillRect(img, 0, y, img.w, 1, frame.Red(c), frame.Green(c), frame.Blue(c));
         y += 1;
     }
     var rad: int64 = img.w / 18;
     if (rad < 2) { rad = 2; }
     if (rad > 6) { rad = 6; }
-    let cx = img.w * 3 / 4;
-    let cy = img.h / 5;
+    const cx = img.w * 3 / 4;
+    const cy = img.h / 5;
     var dy = -rad;
     while (dy <= rad) {
         var dx = -rad;
@@ -320,8 +320,8 @@ fn DrawSky(img: frame.Image, pal: AnimePalette, seed: int64) {
     }
     var i: int64 = 0;
     while (i < 12) {
-        let sx = (i * 37 + seed * 13) % img.w;
-        let sy = (i * 23 + seed * 7) % (img.h / 2 + 1);
+        const sx = (i * 37 + seed * 13) % img.w;
+        const sy = (i * 23 + seed * 7) % (img.h / 2 + 1);
         frame.Plot(img, sx, sy, frame.Red(pal.accent), frame.Green(pal.accent), frame.Blue(pal.accent));
         i += 1;
     }
@@ -329,8 +329,8 @@ fn DrawSky(img: frame.Image, pal: AnimePalette, seed: int64) {
 
 fn PlotEdge(img: frame.Image, snap: List<int64>, x: int64, y: int64, color: int64) -> int64 {
     if (x < 0 || y < 0 || x >= img.w || y >= img.h) { return 0; }
-    let idx = y * img.w + x;
-    let base = idx * 3;
+    const idx = y * img.w + x;
+    const base = idx * 3;
     if (snap.Get(base as int32) == (color / 65536 % 256)
         && snap.Get((base + 1) as int32) == (color / 256 % 256)
         && snap.Get((base + 2) as int32) == (color % 256)) {
@@ -344,19 +344,19 @@ fn PlotEdge(img: frame.Image, snap: List<int64>, x: int64, y: int64, color: int6
 // so the result is order independent; cheap on 96x72. HUD drawn afterwards.
 fn ApplyOutline(img: frame.Image, pal: AnimePalette, out: AnimeOutline) -> int64 {
     if (out.enabled == false) { return 0; }
-    let snap = frame.CopyRgb(img);
+    const snap = frame.CopyRgb(img);
     var count: int64 = 0;
     var y: int64 = 1;
     while (y < img.h - 1) {
         var x: int64 = 1;
         while (x < img.w - 1) {
-            let base = (y * img.w + x) * 3;
-            let c = frame.PackRgb(snap.Get(base as int32),
+            const base = (y * img.w + x) * 3;
+            const c = frame.PackRgb(snap.Get(base as int32),
                 snap.Get((base + 1) as int32), snap.Get((base + 2) as int32));
-            let right = frame.PackRgb(snap.Get((base + 3) as int32),
+            const right = frame.PackRgb(snap.Get((base + 3) as int32),
                 snap.Get((base + 4) as int32), snap.Get((base + 5) as int32));
-            let db = ((y + 1) * img.w + x) * 3;
-            let down = frame.PackRgb(snap.Get(db as int32),
+            const db = ((y + 1) * img.w + x) * 3;
+            const down = frame.PackRgb(snap.Get(db as int32),
                 snap.Get((db + 1) as int32), snap.Get((db + 2) as int32));
             if (frame.RgbDist(c, right) > EDGE_THRESHOLD || frame.RgbDist(c, down) > EDGE_THRESHOLD) {
                 var k: int64 = 0;
@@ -383,7 +383,7 @@ fn DrawSparks(
     var bz = scene.pz;
     var i: int64 = 0;
     while (i < scene.targets.Len()) {
-        let tg = scene.targets.Get(i as int32);
+        const tg = scene.targets.Get(i as int32);
         if (tg.taken) {
             bx = tg.x;
             bz = tg.z;
@@ -392,15 +392,15 @@ fn DrawSparks(
             i += 1;
         }
     }
-    let c = Project(vp, w, h, wm.V3(bx, 0.5, bz));
+    const c = Project(vp, w, h, wm.V3(bx, 0.5, bz));
     if (c.ok == false) { return 0; }
-    let radius = 4.0 + (0.5 - scene.flash) * 26.0;
+    const radius = 4.0 + (0.5 - scene.flash) * 26.0;
     var n: int64 = 0;
     var written: int64 = 0;
     while (n < 12) {
-        let a = (n as float64) * Math.Pi() / 6.0 + scene.t * 2.0;
-        let sx = (c.x + Math.Cos(a) * radius) as int64;
-        let sy = (c.y + Math.Sin(a) * radius) as int64;
+        const a = (n as float64) * Math.Pi() / 6.0 + scene.t * 2.0;
+        const sx = (c.x + Math.Cos(a) * radius) as int64;
+        const sy = (c.y + Math.Sin(a) * radius) as int64;
         var col = pal.accent;
         if (n % 2 == 1) { col = pal.highlight; }
         var dy: int64 = 0;
@@ -447,7 +447,7 @@ fn CountDistinct(values: List<int64>) -> int64 {
     var uniq: List<int64> = List.New();
     var i: int64 = 0;
     while (i < values.Len()) {
-        let v = values.Get(i as int32);
+        const v = values.Get(i as int32);
         var seen = false;
         var j: int64 = 0;
         while (j < uniq.Len()) {
@@ -463,26 +463,26 @@ fn CountDistinct(values: List<int64>) -> int64 {
 // Art review view. The camera changes, gameplay coordinates stay in world space.
 fn Skyline(img: frame.Image) {
     frame.ClearDepth(img);
-    let sunX = img.w * 77 / 100;
-    let sunY = img.h / 5;
-    let radius = img.h / 10;
-    let top = frame.PackRgb(32, 25, 85);
-    let dusk = frame.PackRgb(184, 84, 154);
-    let horizon = frame.PackRgb(255, 158, 113);
-    let night = frame.PackRgb(20, 22, 55);
+    const sunX = img.w * 77 / 100;
+    const sunY = img.h / 5;
+    const radius = img.h / 10;
+    const top = frame.PackRgb(32, 25, 85);
+    const dusk = frame.PackRgb(184, 84, 154);
+    const horizon = frame.PackRgb(255, 158, 113);
+    const night = frame.PackRgb(20, 22, 55);
     var y: int64 = 0;
     while (y < img.h) {
-        let t = (y as float64) / (img.h as float64);
+        const t = (y as float64) / (img.h as float64);
         var col = frame.LerpRgb(top, dusk, t * 4.0);
         if (t > 0.25) { col = frame.LerpRgb(dusk, horizon, (t - 0.25) * 5.0); }
         if (t > 0.45) { col = frame.LerpRgb(horizon, night, (t - 0.45) * 2.0); }
         frame.FillRect(img, 0, y, img.w, 1, frame.Red(col), frame.Green(col), frame.Blue(col));
         var x = sunX - radius * 3;
         while (x <= sunX + radius * 3) {
-            let d = (x-sunX)*(x-sunX) + (y-sunY)*(y-sunY);
-            let r2 = radius * radius;
+            const d = (x-sunX)*(x-sunX) + (y-sunY)*(y-sunY);
+            const r2 = radius * radius;
             if (d < 9 * r2) {
-                let k = 1.0 - Math.Sqrt((d as float64) / (r2 as float64)) / 3.0;
+                const k = 1.0 - Math.Sqrt((d as float64) / (r2 as float64)) / 3.0;
                 var c = frame.LerpRgb(col, frame.PackRgb(255, 142, 84), k*k);
                 if (d <= r2 && (y <= sunY || (y-sunY) % 7 > 0)) {
                     c = frame.LerpRgb(frame.PackRgb(255, 251, 192), horizon, (y-sunY+radius) as float64 / (2.0*(radius as float64)));
@@ -495,8 +495,8 @@ fn Skyline(img: frame.Image) {
     }
     var star: int64 = 0;
     while (star < 90) {
-        let sx = (star*193 + star*star*13) % img.w;
-        let sy = (star*97 + 11) % (img.h / 3);
+        const sx = (star*193 + star*star*13) % img.w;
+        const sy = (star*97 + 11) % (img.h / 3);
         if ((sx-sunX)*(sx-sunX)+(sy-sunY)*(sy-sunY) > radius*radius*2) {
             frame.Plot(img, sx, sy, 255, 210, 242);
             if (star % 13 == 0) {
@@ -510,10 +510,10 @@ fn Skyline(img: frame.Image) {
     while (layer < 3) {
         var bx: int64 = 0;
         var i = layer * 12;
-        let city = frame.LerpRgb(frame.PackRgb(126, 66, 141), night, (layer as float64) / 2.0);
+        const city = frame.LerpRgb(frame.PackRgb(126, 66, 141), night, (layer as float64) / 2.0);
         while (bx < img.w) {
-            let bw = 9 + (i*53 + 4) % 17 + layer*6;
-            let roof = img.h*(32 + layer*13 + (i*i*3+i*7)%21)/100;
+            const bw = 9 + (i*53 + 4) % 17 + layer*6;
+            const roof = img.h*(32 + layer*13 + (i*i*3+i*7)%21)/100;
             frame.FillRect(img, bx, roof, bw, img.h-roof, frame.Red(city), frame.Green(city), frame.Blue(city));
             frame.FillRect(img, bx+2, roof-3, bw/2, 3, frame.Red(city), frame.Green(city), frame.Blue(city));
             if (i % 3 == 0) {
@@ -525,7 +525,7 @@ fn Skyline(img: frame.Image) {
                 var col = bx + 2;
                 while (col < bx + bw - 2) {
                     if ((col*row+row+71*i)%11 < 3) {
-                        let window = frame.LerpRgb(city, horizon, 0.40);
+                        const window = frame.LerpRgb(city, horizon, 0.40);
                         frame.FillRect(img, col, row, 2, 1, frame.Red(window), frame.Green(window), frame.Blue(window));
                     }
                     col += 4;
@@ -540,11 +540,11 @@ fn Skyline(img: frame.Image) {
 }
 
 fn Disc(ctx: Ctx, x: float64, y: float64, z: float64, radius: float64, color: int64) {
-    let center = wm.V3(x, y, z);
+    const center = wm.V3(x, y, z);
     var i: int64 = 0;
     while (i < 24) {
-        let a = (i as float64)*Math.Pi()/12.0;
-        let b = a + Math.Pi()/12.0;
+        const a = (i as float64)*Math.Pi()/12.0;
+        const b = a + Math.Pi()/12.0;
         ctx.AddTri(center, wm.V3(x+radius*Math.Cos(a), y, z+radius*Math.Sin(a)),
             wm.V3(x+radius*Math.Cos(b), y, z+radius*Math.Sin(b)), color, wm.V3(x,-1.0,z));
         i += 1;
@@ -552,11 +552,11 @@ fn Disc(ctx: Ctx, x: float64, y: float64, z: float64, radius: float64, color: in
 }
 
 fn Platform(ctx: Ctx, y: float64, height: float64, tint: int64) {
-    let half = 3.6;
-    let center = wm.V3(0.0, y-height/2.0, 0.0);
+    const half = 3.6;
+    const center = wm.V3(0.0, y-height/2.0, 0.0);
     var side: int64 = -1;
     while (side <= 1) {
-        let k = (side as float64)*half;
+        const k = (side as float64)*half;
         AddQuad(ctx, wm.V3(k,y,-half),wm.V3(k,y,half),wm.V3(k,y-height,half),wm.V3(k,y-height,-half),tint,center);
         AddQuad(ctx, wm.V3(-half,y,k),wm.V3(half,y,k),wm.V3(half,y-height,k),wm.V3(-half,y-height,k),tint,center);
         side += 2;
@@ -564,20 +564,20 @@ fn Platform(ctx: Ctx, y: float64, height: float64, tint: int64) {
 }
 
 fn Crystal(ctx: Ctx, target: AnimeTarget, t: float64) {
-    let x = target.x;
-    let z = target.z;
+    const x = target.x;
+    const z = target.z;
     Disc(ctx, x, 0.02, z, 0.47, ctx.pal.target);
     Disc(ctx, x, 0.03, z, 0.42, ctx.pal.groundA);
-    let h = 2.30 + 0.08*Math.Sin(3.0*t+x+z);
-    let c = wm.V3(x,h,z);
+    const h = 2.30 + 0.08*Math.Sin(3.0*t+x+z);
+    const c = wm.V3(x,h,z);
     AddQuad(ctx, wm.V3(x-0.012,0.02,z), wm.V3(x+0.012,0.02,z),
         wm.V3(x+0.012,h-0.48,z), wm.V3(x-0.012,h-0.48,z), ctx.pal.target, wm.V3(x,h,z-1.0));
     var i: int64 = 0;
     while (i < 5) {
-        let a = t + (i as float64)*Math.Pi()*0.4;
-        let b = a + Math.Pi()*0.4;
-        let p = wm.V3(x+0.35*Math.Cos(a),h,z+0.35*Math.Sin(a));
-        let q = wm.V3(x+0.35*Math.Cos(b),h,z+0.35*Math.Sin(b));
+        const a = t + (i as float64)*Math.Pi()*0.4;
+        const b = a + Math.Pi()*0.4;
+        const p = wm.V3(x+0.35*Math.Cos(a),h,z+0.35*Math.Sin(a));
+        const q = wm.V3(x+0.35*Math.Cos(b),h,z+0.35*Math.Sin(b));
         var tone = ctx.pal.target;
         if (i % 2 == 0) { tone = ctx.pal.highlight; }
         ctx.AddTri(p,q,wm.V3(x,h+0.55,z),tone,c);
@@ -588,8 +588,8 @@ fn Crystal(ctx: Ctx, target: AnimeTarget, t: float64) {
 
 pub fn Review(scene: AnimeScene, w: int64, h: int64) -> frame.Image {
     Assert(w >= 96 && h >= 72);
-    let img = frame.ImageNew(w, h);
-    let pal = Anime3DPalette(0);
+    const img = frame.ImageNew(w, h);
+    const pal = Anime3DPalette(0);
     pal.name = "dusk";
     pal.faceD = frame.PackRgb(255, 167, 121);
     pal.faceB = frame.PackRgb(223, 90, 119);
@@ -609,8 +609,8 @@ pub fn Anime3DRender(
     img: frame.Image, scene: AnimeScene, stats: frame.Stats,
     pal: AnimePalette, out: AnimeOutline
 ) -> AnimeStats {
-    let seed = (scene.t * 1000.0) as int64;
-    let review = pal.name == "dusk";
+    const seed = (scene.t * 1000.0) as int64;
+    const review = pal.name == "dusk";
     if (review) { Skyline(img); } else { DrawSky(img, pal, seed); }
 
     var pitch = 0.46;
@@ -618,19 +618,19 @@ pub fn Anime3DRender(
     var yaw = scene.camYaw;
     var focus = 0.55;
     if (review) { pitch = 0.57; radius = 11.8; yaw += 0.26; focus = 0.86; }
-    let cp = Math.Cos(yaw) * Math.Cos(pitch);
-    let sp = Math.Sin(yaw) * Math.Cos(pitch);
-    let eye = wm.V3(radius * cp, 0.6 + radius * Math.Sin(pitch), radius * sp);
-    let look = wm.V3(0.0, focus, 0.0);
-    let aspect = (img.w as float64) / (img.h as float64);
-    let vp = wm.Mat4Mul(
+    const cp = Math.Cos(yaw) * Math.Cos(pitch);
+    const sp = Math.Sin(yaw) * Math.Cos(pitch);
+    const eye = wm.V3(radius * cp, 0.6 + radius * Math.Sin(pitch), radius * sp);
+    const look = wm.V3(0.0, focus, 0.0);
+    const aspect = (img.w as float64) / (img.h as float64);
+    const vp = wm.Mat4Mul(
         wm.Mat4Perspective(wm.Rad(58.0), aspect, 0.1, 100.0),
         wm.Mat4LookAt(eye, look, wm.V3(0.0, 1.0, 0.0))
     );
 
     var bands: List<int64> = List.New();
     var tris: List<Tri> = List.New();
-    let ctx = new Ctx {
+    const ctx = new Ctx {
         vp: vp, w: img.w, h: img.h, eye: eye, pal: pal,
         bands: bands, tris: tris, stats: stats, rimFaces: 0, specFaces: 0
     };
@@ -642,16 +642,16 @@ pub fn Anime3DRender(
     }
 
     // 6x6 checker ground, centre below plane -> upward normals.
-    let half = 3.6;
-    let step = 1.2;
+    const half = 3.6;
+    const step = 1.2;
     var gx: int64 = 0;
     while (gx < 6) {
         var gz: int64 = 0;
         while (gz < 6) {
             var base = pal.groundA;
             if ((gx + gz) % 2 == 0) { base = pal.groundB; }
-            let x0 = -half + (gx as float64) * step;
-            let z0 = -half + (gz as float64) * step;
+            const x0 = -half + (gx as float64) * step;
+            const z0 = -half + (gz as float64) * step;
             AddQuad(ctx,
                 wm.V3(x0, 0.0, z0), wm.V3(x0 + step, 0.0, z0),
                 wm.V3(x0 + step, 0.0, z0 + step), wm.V3(x0, 0.0, z0 + step),
@@ -664,7 +664,7 @@ pub fn Anime3DRender(
     // Lattice: 7 + 7 thin quads slightly above ground (far scenery grid).
     var gi: int64 = 0;
     while (gi < 7) {
-        let g = -half + (gi as float64) * step;
+        const g = -half + (gi as float64) * step;
         AddQuad(ctx,
             wm.V3(g - 0.015, 0.008, -half), wm.V3(g + 0.015, 0.008, -half),
             wm.V3(g + 0.015, 0.008, half), wm.V3(g - 0.015, 0.008, half),
@@ -679,17 +679,17 @@ pub fn Anime3DRender(
     // Eight hazy distant spires; heights from index only (no randomness).
     var si: int64 = 0;
     while (!review && si < 8) {
-        let a = (si as float64) * Math.Pi() / 4.0;
-        let sx = Math.Cos(a) * 6.4;
-        let sz = Math.Sin(a) * 6.4;
-        let scl = 0.55 + (si % 3) as float64 * 0.18;
+        const a = (si as float64) * Math.Pi() / 4.0;
+        const sx = Math.Cos(a) * 6.4;
+        const sz = Math.Sin(a) * 6.4;
+        const scl = 0.55 + (si % 3) as float64 * 0.18;
         AddPyramid(ctx, sx, 0.0, sz, scl, pal.fog);
         si += 1;
     }
 
     var ti: int64 = 0;
     while (ti < scene.targets.Len()) {
-        let tg = scene.targets.Get(ti as int32);
+        const tg = scene.targets.Get(ti as int32);
         if (tg.taken == false) {
             if (review) { Crystal(ctx, tg, scene.t); }
             else { AddPyramid(ctx, tg.x, 0.22, tg.z, 1.0, pal.target); }
@@ -706,18 +706,18 @@ pub fn Anime3DRender(
 
     if (review) {
         Disc(ctx, scene.px, 0.04, scene.pz, 0.64, pal.outline);
-        let x = scene.px;
-        let y = scene.py;
-        let z = scene.pz;
+        const x = scene.px;
+        const y = scene.py;
+        const z = scene.pz;
         AddCube(ctx, wm.V3(x,y,z), 0.0, 0.39, pal);
-        let center = wm.V3(x,y,z);
-        let visor = x+0.40;
+        const center = wm.V3(x,y,z);
+        const visor = x+0.40;
         AddQuad(ctx, wm.V3(visor,y+0.28,z-0.33), wm.V3(visor,y+0.28,z+0.33),
             wm.V3(visor,y-0.14,z+0.33), wm.V3(visor,y-0.14,z-0.33), pal.outline, center);
         var side: int64 = -1;
         while (side <= 1) {
-            let eye = z + (side as float64)*0.16;
-            let front = x+0.41;
+            const eye = z + (side as float64)*0.16;
+            const front = x+0.41;
             AddQuad(ctx, wm.V3(front,y+0.18,eye-0.05), wm.V3(front,y+0.18,eye+0.05),
                 wm.V3(front,y-0.04,eye+0.05), wm.V3(front,y-0.04,eye-0.05),
                 frame.PackRgb(95,255,241), center);
@@ -728,10 +728,10 @@ pub fn Anime3DRender(
         AddCube(ctx, wm.V3(scene.px, scene.py, scene.pz), scene.yaw, 0.42, pal);
     }
 
-    let order = ctx.DrawOrder();
+    const order = ctx.DrawOrder();
     var i: int64 = 0;
     while (i < order.Len()) {
-        let t = ctx.tris.Get(order.Get(i as int32) as int32);
+        const t = ctx.tris.Get(order.Get(i as int32) as int32);
         frame.DrawTriangle(img,
             t.x0, t.y0, t.z0, t.x1, t.y1, t.z1, t.x2, t.y2, t.z2,
             frame.Red(t.color), frame.Green(t.color), frame.Blue(t.color), stats);
@@ -740,7 +740,7 @@ pub fn Anime3DRender(
 
     var outline_px: int64 = 0;
     if (!review) { outline_px = ApplyOutline(img, pal, out); }
-    let spark_px = DrawSparks(img, vp, img.w, img.h, scene, pal);
+    const spark_px = DrawSparks(img, vp, img.w, img.h, scene, pal);
     if (!review) { DrawHud(img, scene, pal); }
 
     return new AnimeStats {

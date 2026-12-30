@@ -20,7 +20,7 @@ Step(s, input, dt) -> State    // 纯函数，克隆状态后修改返回
 - `action` 时对每个未拾取目标做 XZ 距离判定，< 0.95 则 `taken=true`、`score+=1`、`flash=0.5`
 - `flash` 按 `dt` 衰减；无墙钟、无随机源
 
-## 二次元渲染（`src/anime3d.wang`）
+## 二次元渲染（`src/Anime3D.wang`）
 
 公开 API（PascalCase）：
 
@@ -64,7 +64,7 @@ Step(s, input, dt) -> State    // 纯函数，克隆状态后修改返回
 - 无真实键盘 / 触摸输入：由宿主把输入映射为 `Input` 传入 `Step`
 - 无 GPU / Vulkan / 纹理 / 真实阴影。APK 未验证
 - 描边是简化屏幕空间边缘检测，不是 inverted hull；无抗锯齿
-- PNG 为 stored DEFLATE（无压缩），只保证像素正确与可解码；只在 `image_io.wang` / `RunDemo` 落盘
+- PNG 为 stored DEFLATE（无压缩），只保证像素正确与可解码；只在 `ImageIo.wang` / `RunDemo` 落盘
 - 三帧尺寸 96x72：解释器中 PNG CRC 与解码昂贵，刻意小规模
 - macOS VM 和 native 各通过 11/11，原生 AOT 主程序已实跑。Windows、Linux 未验证。
 - APK / adb / MuMu：[blocked] 本机未安装、未执行

@@ -5,9 +5,9 @@ import "Logger.wang" as Logger;
 // src/anime3d.wang (software raster, no GPU / FFI, no wall clock / random).
 // No module globals; AnimeScene is a plain snapshot -> no circular imports.
 
-import "anime3d.wang" as anime;
-import "frame.wang" as frame;
-import "image_io.wang" as image_io;
+import "Anime3D.wang" as Anime;
+import "Frame.wang" as FrameModule;
+import "ImageIo.wang" as ImageIo;
 
 @Version("1")
 
@@ -128,15 +128,15 @@ pub fn Drive(s: State, count: int64, inp: Input, dt: float64) -> State {
 }
 
 // Plain data bridge: gameplay State -> renderer AnimeScene. No import back.
-pub fn ToAnimeScene(st: State) -> anime.AnimeScene {
-    var ts: List<anime.AnimeTarget> = List.New();
+pub fn ToAnimeScene(st: State) -> Anime.AnimeScene {
+    var ts: List<Anime.AnimeTarget> = List.New();
     var i: int64 = 0;
     while (i < st.targets.Len()) {
         const t = st.targets.Get(i as int32);
-        ts.Push(new anime.AnimeTarget { x: t.x, y: t.y, z: t.z, taken: t.taken });
+        ts.Push(new Anime.AnimeTarget { x: t.x, y: t.y, z: t.z, taken: t.taken });
         i += 1;
     }
-    return new anime.AnimeScene {
+    return new Anime.AnimeScene {
         t: st.t, yaw: st.yaw, camYaw: st.cam_yaw,
         px: st.px, py: st.py, pz: st.pz,
         score: st.score, flash: st.flash, targets: ts
@@ -144,9 +144,9 @@ pub fn ToAnimeScene(st: State) -> anime.AnimeScene {
 }
 
 // Software anime render into caller-owned image + stats.
-pub fn Render(img: frame.Image, st: State, stats: frame.Stats) {
-    anime.Anime3DRender(img, ToAnimeScene(st), stats,
-        anime.Anime3DPalette(0), anime.Anime3DOutline(true, 1));
+pub fn Render(img: FrameModule.Image, st: State, stats: FrameModule.Stats) {
+    Anime.Anime3DRender(img, ToAnimeScene(st), stats,
+        Anime.Anime3DPalette(0), Anime.Anime3DOutline(true, 1));
 }
 
 // The three evidence states: start, rotated/moved, target collected.
@@ -168,9 +168,9 @@ pub fn RunDemo(verbose: bool) -> Demo3DReport {
     var names: List<string> = List.New();
     names.Push("start"); names.Push("mid"); names.Push("end");
 
-    const pal_a = anime.Anime3DPalette(0);
-    const pal_b = anime.Anime3DPalette(1);
-    const outline = anime.Anime3DOutline(true, 1);
+    const pal_a = Anime.Anime3DPalette(0);
+    const pal_b = Anime.Anime3DPalette(1);
+    const outline = Anime.Anime3DOutline(true, 1);
 
     var hashes: List<int64> = List.New();
     var hashes2: List<int64> = List.New();
@@ -180,17 +180,17 @@ pub fn RunDemo(verbose: bool) -> Demo3DReport {
     while (pass < 2) {
         var k: int64 = 0;
         while (k < states.Len()) {
-            const img = frame.ImageNew(SHOT_W, SHOT_H);
-            const stt = frame.StatsNew();
+            const img = FrameModule.ImageNew(SHOT_W, SHOT_H);
+            const stt = FrameModule.StatsNew();
             const scene = ToAnimeScene(states.Get(k as int32));
-            anime.Anime3DRender(img, scene, stt, pal_a, outline);
-            const h = frame.FrameHash(img);
+            Anime.Anime3DRender(img, scene, stt, pal_a, outline);
+            const h = FrameModule.FrameHash(img);
             if (pass == 0) {
                 total_triangles += stt.triangles;
                 hashes.Push(h);
                 const path = "build/proof/demo3d-" + names.Get(k as int32) + ".png";
                 paths.Push(path);
-                image_io.SavePng(img, path);
+                ImageIo.SavePng(img, path);
             } else {
                 hashes2.Push(h);
             }
@@ -199,9 +199,9 @@ pub fn RunDemo(verbose: bool) -> Demo3DReport {
         pass += 1;
     }
 
-    const review = anime.Review(ToAnimeScene(states.Get(1)), 640, 360);
-    Assert(frame.Nonblack(review) > 0);
-    image_io.SavePng(review, "build/proof/demo3d-dusk.png");
+    const review = Anime.Review(ToAnimeScene(states.Get(1)), 640, 360);
+    Assert(FrameModule.Nonblack(review) > 0);
+    ImageIo.SavePng(review, "build/proof/demo3d-dusk.png");
     var stable = true;
     var j: int64 = 0;
     while (j < hashes.Len()) {
@@ -212,20 +212,20 @@ pub fn RunDemo(verbose: bool) -> Demo3DReport {
     // Anime evidence: toon bands / outline pixels / rim+spec faces, plus a
     // palette-B hash comparison on the exact same start scene.
     const end_scene = ToAnimeScene(states.Get(2 as int32));
-    const probe_stats = frame.StatsNew();
-    const probe_a = frame.ImageNew(SHOT_W, SHOT_H);
-    const ai = anime.Anime3DRender(probe_a, end_scene, probe_stats, pal_a, outline);
+    const probe_stats = FrameModule.StatsNew();
+    const probe_a = FrameModule.ImageNew(SHOT_W, SHOT_H);
+    const ai = Anime.Anime3DRender(probe_a, end_scene, probe_stats, pal_a, outline);
 
     // Both hashes below use the exact same start scene; only palette changes.
     const start_scene = ToAnimeScene(states.Get(0 as int32));
-    const probe_a2_stats = frame.StatsNew();
-    const probe_a2 = frame.ImageNew(SHOT_W, SHOT_H);
-    anime.Anime3DRender(probe_a2, start_scene, probe_a2_stats, pal_a, outline);
-    const hash_a = frame.FrameHash(probe_a2);
-    const probe_b_stats = frame.StatsNew();
-    const probe_b = frame.ImageNew(SHOT_W, SHOT_H);
-    anime.Anime3DRender(probe_b, start_scene, probe_b_stats, pal_b, outline);
-    const hash_b = frame.FrameHash(probe_b);
+    const probe_a2_stats = FrameModule.StatsNew();
+    const probe_a2 = FrameModule.ImageNew(SHOT_W, SHOT_H);
+    Anime.Anime3DRender(probe_a2, start_scene, probe_a2_stats, pal_a, outline);
+    const hash_a = FrameModule.FrameHash(probe_a2);
+    const probe_b_stats = FrameModule.StatsNew();
+    const probe_b = FrameModule.ImageNew(SHOT_W, SHOT_H);
+    Anime.Anime3DRender(probe_b, start_scene, probe_b_stats, pal_b, outline);
+    const hash_b = FrameModule.FrameHash(probe_b);
     var switched = true;
     if (hash_a == hash_b) { switched = false; }
 
